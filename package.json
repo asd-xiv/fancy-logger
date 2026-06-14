@@ -63,7 +63,7 @@
     "coverage": "c8 --100 --exclude='src/**/*.test.ts' npm run test:code"
   },
   "dependencies": {
-    "@asd14/node-utils": "^3.0.1"
+    "@asd14/node-utils": "^3.0.2"
   },
   "peerDependencies": {
     "yocto-spinner": "^1.2.0"
