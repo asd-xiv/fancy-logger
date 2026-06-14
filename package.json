@@ -1,0 +1,98 @@
+{
+  "name": "@asd14/fancy-logger",
+  "version": "0.1.0",
+  "description": "Fancy console logger for Node.js and browser",
+  "license": "MIT",
+  "sideEffects": false,
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/asd-xiv/fancy-logger.git"
+  },
+  "author": {
+    "name": "Andrei Dumitrescu",
+    "url": "https://github.com/andreidmt"
+  },
+  "files": [
+    "/dist"
+  ],
+  "nx": {
+    "projectType": "library",
+    "tags": [
+      "type:library",
+      "target:any",
+      "runtime:any"
+    ]
+  },
+  "type": "module",
+  "exports": {
+    "./node": {
+      "import": "./dist/index.node.js",
+      "default": "./dist/index.node.js",
+      "types": "./dist/index.node.d.ts"
+    },
+    "./browser": {
+      "import": "./dist/index.browser.js",
+      "default": "./dist/index.browser.js",
+      "types": "./dist/index.browser.d.ts"
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "----UTILS": "",
+    "prepare": "git config --local core.hooksPath .githook",
+    "format": "eslint --fix .",
+    "clear:dist": "rm -rf dist/*",
+    "clear:ts-cache": "rm -f node_modules/.tmp/*.tsbuildinfo",
+    "----BUNDLE": "",
+    "prebuild:code": "npm run clear:dist",
+    "build:code": "swc src -d dist --strip-leading-paths",
+    "prebuild:types": "npm run clear:ts-cache",
+    "build:types": "tsc --declaration --emitDeclarationOnly --project ./.tsconfig/code.json",
+    "build": "npm run build:code && npm run build:types",
+    "----CODE-QA": "",
+    "lint": "eslint --quiet .",
+    "typecheck:code": "tsc --noEmit --project ./.tsconfig/code.json",
+    "typecheck:tests": "tsc --noEmit --project ./.tsconfig/tests.json",
+    "typecheck:other": "tsc --noEmit --project ./.tsconfig/other.json",
+    "typecheck": "npm run typecheck:code && npm run typecheck:tests && npm run typecheck:other",
+    "unit-test:code": "TSX_TSCONFIG_PATH=.tsconfig/tests.json node --import tsx --test 'src/**/*.test.ts'",
+    "unit-test": "npm run unit-test:code",
+    "coverage": "c8 --100 --exclude='src/**/*.test.ts' npm run test:code"
+  },
+  "dependencies": {
+    "@asd14/node-utils": "^3.0.0"
+  },
+  "peerDependencies": {
+    "yocto-spinner": "^1.2.0"
+  },
+  "peerDependenciesMeta": {
+    "yocto-spinner": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@asd14/eslint-config": "^15.4.0",
+    "@asd14/eslint-plugin": "^3.3.0",
+    "@asd14/prettier-config": "^1.4.0",
+    "@asd14/ts-config": "^1.5.0",
+    "@commitlint/cli": "^21.0.2",
+    "@commitlint/config-conventional": "^21.0.2",
+    "@semantic-release/git": "^10.0.1",
+    "@swc/cli": "^0.8.1",
+    "@swc/core": "^1.15.41",
+    "c8": "^11.0.0",
+    "conventional-changelog-conventionalcommits": "^9.3.1",
+    "eslint": "^9.39.2",
+    "prettier": "^3.8.4",
+    "semantic-release": "^25.0.5",
+    "tsx": "^4.22.4",
+    "typescript": "^6.0.3",
+    "yocto-spinner": "^1.2.0"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}
