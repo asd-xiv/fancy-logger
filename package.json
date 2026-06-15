@@ -1,6 +1,6 @@
 {
   "name": "@asd14/fancy-logger",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Fancy console logger for Node.js and browser",
   "license": "MIT",
   "sideEffects": false,
