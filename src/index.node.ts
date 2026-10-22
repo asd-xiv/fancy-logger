@@ -78,7 +78,8 @@ const buildLogger = ({
   // Check once, here: LOG_LEVEL, LOG_FORMAT and a JS caller pass any string
   const level = parseLevel(rawLevel ?? DEFAULT_LEVEL)
   const format = parseFormat(rawFormat ?? DEFAULT_FORMAT)
-  const hasColor = canShowColor(output)
+  // A JSON entry never carries color codes
+  const hasColor = format === "text" && canShowColor(output)
   let lastCallMs = performance.now()
 
   const buildTypedWrite = (type: FancyType): OutputMethod => {
@@ -98,7 +99,7 @@ const buildLogger = ({
 
       const nowMs = performance.now()
       const sinceLastCall = formatFancyDuration(nowMs - lastCallMs, {
-        hasColor: format === "json" ? false : hasColor,
+        hasColor,
         thresholds,
       })
 

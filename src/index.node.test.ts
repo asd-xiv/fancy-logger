@@ -280,6 +280,35 @@ describe("buildLogger.color", () => {
 
     match(STDOUT_OUTPUT.join(""), COLOR_CODE)
   })
+
+  test("given [JSON format on a terminal] should [write the spinner stop entry without color codes]", () => {
+    setTerminal({ isTTY: true })
+    const logger = buildLogger({
+      namespace: "test",
+      format: "json",
+      output: "stdout",
+    })
+
+    const task = logger.spinner.start("Sync users", {
+      context: { batch: 1 },
+      total: 1,
+    })
+    task.tick("error")
+    task.stop()
+
+    // JSON escapes the escape byte, so check the parsed fields
+    const stopLine = STDOUT_OUTPUT.at(-1)
+    if (stopLine === undefined) {
+      throw new Error("Missing entry")
+    }
+    const { message, sinceLastCall } = JSON.parse(stopLine) as {
+      message: string
+      sinceLastCall: string
+    }
+
+    equal(COLOR_CODE.test(message), false)
+    equal(COLOR_CODE.test(sinceLastCall), false)
+  })
 })
 
 describe("buildLogger.options", () => {

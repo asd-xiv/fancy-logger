@@ -338,6 +338,7 @@ NO_COLOR=1 node app.js
 
 The Node logger also writes no color when:
 
+- `format` is `json`
 - `CI` is non-empty
 - `NODE_ENV` contains `production`
 - the [output](#vocabulary) is not a terminal, eg. a pipe or a file

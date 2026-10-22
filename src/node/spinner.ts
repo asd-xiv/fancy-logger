@@ -107,7 +107,7 @@ const findYoctoSpinnerFactory = (): YoctoSpinnerFactory | undefined => {
 const formatOutcomeMarker = (
   outcome: SpinnerOutcome,
   count: number,
-  options: { hasColor: boolean; format: FancyFormat | undefined }
+  options: { hasColor: boolean }
 ): string => {
   const marker =
     outcome === "success"
@@ -116,7 +116,7 @@ const formatOutcomeMarker = (
         ? `⚠${count}`
         : `✘${count}`
 
-  if (!options.hasColor || options.format !== "text") {
+  if (!options.hasColor) {
     return marker
   }
 
@@ -131,7 +131,7 @@ const formatProgress = (
   current: number,
   total: number | undefined,
   counts: SpinnerCounts,
-  options: { hasColor: boolean; format: FancyFormat | undefined }
+  options: { hasColor: boolean }
 ): string => {
   const progress = total === undefined ? `${current}` : `${current}/${total}`
   const hasIssues = counts.warn > 0 || counts.error > 0
@@ -169,8 +169,9 @@ const findFinalType = ({ warn, error }: SpinnerCounts): FancyType => {
 /**
  * Build a spinner.
  *
- * Animate with `yocto-spinner` when the output can show color and the package
- * is installed. Else write one plain entry at `start` and one at `stop`.
+ * Animate with `yocto-spinner` when `hasColor` is true, text format on an
+ * output that can show color, and the package is installed. Else write one
+ * plain entry at `start` and one at `stop`.
  * `setCurrent` and `tick` write nothing.
  */
 const buildSpinner = ({
@@ -218,7 +219,6 @@ const buildSpinner = ({
         )
         const progressText = formatProgress(current, total, counts, {
           hasColor,
-          format,
         })
 
         return `${message}${contextText.length === 0 ? "" : ` ${contextText}`} ${progressText}`
@@ -278,7 +278,6 @@ const buildSpinner = ({
           )
           const progressText = formatProgress(current, total, counts, {
             hasColor,
-            format,
           })
 
           writeNodeFancy({
