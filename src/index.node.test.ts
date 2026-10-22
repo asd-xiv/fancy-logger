@@ -2,6 +2,7 @@ import { equal, match, throws } from "node:assert/strict"
 import { afterEach, beforeEach, describe, test } from "node:test"
 
 import type { FancyFormat, FancyLevel } from "./const.js"
+import { canShowAnimation, canShowColor } from "./const.js"
 import { buildLogger } from "./index.node.js"
 
 let STDERR_OUTPUT: string[] = []
@@ -85,7 +86,7 @@ describe("buildLogger.sinceLastCall", () => {
     equal(entry.sinceLastCall.includes("("), false)
   })
 
-  test("given [a debug call at info level] should [measure sinceLastCall from the previous printed entry]", () => {
+  test("given [a debug call at info level] should [measure sinceLastCall from the previous written entry]", () => {
     setNowSequence([0, 100, 400])
 
     const logger = buildLogger({
@@ -135,7 +136,7 @@ describe("buildLogger.tadaa", () => {
     equal(typeof logger.tadaa, "function")
   })
 
-  test("given [text format] should [print the tadaa banner with title, message and note]", () => {
+  test("given [text format] should [write the tadaa banner with title, message and note]", () => {
     const logger = buildLogger({
       namespace: "test",
       level: "info",
@@ -156,7 +157,7 @@ describe("buildLogger.tadaa", () => {
     match(output, /Connect your MCP client/)
   })
 
-  test("given [warning level] should [print the tadaa banner]", () => {
+  test("given [warning level] should [write the tadaa banner]", () => {
     const logger = buildLogger({
       namespace: "test",
       level: "warning",
@@ -214,9 +215,9 @@ describe("buildLogger.color", () => {
   const originalEnvironment = { ...process.env }
 
   /**
-   * Set the inputs `canShowColor` reads: `isTTY` of stderr and NO_COLOR. Drop CI
-   * and NODE_ENV, so the tests give the same result in CI and on a local
-   * machine.
+   * Set the inputs `canShowColor` and `canShowAnimation` read: `isTTY` of
+   * stderr and NO_COLOR. Drop CI and NODE_ENV, and set TERM to a value that is
+   * not `dumb`, so the tests give the same result in CI and on a local machine.
    */
   const setTerminal = ({
     isTTY,
@@ -225,7 +226,7 @@ describe("buildLogger.color", () => {
     isTTY: boolean | undefined
     noColor?: string
   }): void => {
-    // Node sets no `isTTY` on an output that is not a terminal, so `undefined`
+    // Node sets no `isTTY` on a stream that is not a terminal, so `undefined`
     // is the real value there
     Object.defineProperty(process.stderr, "isTTY", {
       value: isTTY,
@@ -234,6 +235,7 @@ describe("buildLogger.color", () => {
     delete process.env["CI"]
     delete process.env["NODE_ENV"]
     delete process.env["NO_COLOR"]
+    process.env["TERM"] = "xterm-256color"
     if (noColor !== undefined) {
       process.env["NO_COLOR"] = noColor
     }
@@ -247,7 +249,7 @@ describe("buildLogger.color", () => {
     process.env = { ...originalEnvironment }
   })
 
-  test("given [an output that is not a terminal] should [print no color codes]", () => {
+  test("given [stderr that is not a terminal] should [write no color codes]", () => {
     setTerminal({ isTTY: undefined })
     const logger = buildLogger({ namespace: "test" })
 
@@ -256,7 +258,7 @@ describe("buildLogger.color", () => {
     equal(COLOR_CODE.test(STDERR_OUTPUT.join("")), false)
   })
 
-  test("given [NO_COLOR on a terminal] should [print no color codes]", () => {
+  test("given [NO_COLOR on a terminal] should [write no color codes]", () => {
     setTerminal({ isTTY: true, noColor: "1" })
     const logger = buildLogger({ namespace: "test" })
 
@@ -265,7 +267,14 @@ describe("buildLogger.color", () => {
     equal(COLOR_CODE.test(STDERR_OUTPUT.join("")), false)
   })
 
-  test("given [a terminal] should [print color codes]", () => {
+  test("given [NO_COLOR on a terminal] should [turn off color but keep the animation]", () => {
+    setTerminal({ isTTY: true, noColor: "1" })
+
+    equal(canShowColor(), false)
+    equal(canShowAnimation(), true)
+  })
+
+  test("given [a terminal] should [write color codes]", () => {
     setTerminal({ isTTY: true })
     const logger = buildLogger({ namespace: "test" })
 
@@ -304,7 +313,7 @@ describe("buildLogger.color", () => {
 })
 
 describe("buildLogger.options", () => {
-  test("given [level warn, as a JS caller or LOG_LEVEL passes it] should [write warning entries]", () => {
+  test("given [level warn from a JS caller] should [write warning entries and hide info entries]", () => {
     const logger = buildLogger({
       namespace: "test",
       level: "warn" as FancyLevel,
@@ -334,14 +343,14 @@ describe("buildLogger.options", () => {
     equal(output.includes("Hidden"), false)
   })
 
-  test("given [an unknown level] should [throw when it builds the logger]", () => {
+  test("given [an unknown level] should [throw in buildLogger]", () => {
     throws(
       () => buildLogger({ namespace: "test", level: "verbose" as FancyLevel }),
       /Unknown log level "verbose"/
     )
   })
 
-  test("given [an unknown format] should [throw when it builds the logger]", () => {
+  test("given [an unknown format] should [throw in buildLogger]", () => {
     throws(
       () => buildLogger({ namespace: "test", format: "xml" as FancyFormat }),
       /Unknown format "xml"/

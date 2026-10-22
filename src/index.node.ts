@@ -1,6 +1,7 @@
 import {
   DEFAULT_FORMAT,
   DEFAULT_LEVEL,
+  canShowAnimation,
   canShowColor,
   canWriteType,
   parseFormat,
@@ -46,8 +47,8 @@ type LoggerFactoryOptions = {
  * Build a Node logger with text or JSON format, a `tadaa` banner, and a
  * spinner.
  *
- * Each entry that passes the `level` guard ends with `sinceLastCall`, the time
- * since the previous printed entry.
+ * Each entry that passes the `level` guard carries `sinceLastCall`, the time
+ * since the previous written entry.
  * `spinner.stop()` returns numeric task stats.
  *
  * @example
@@ -76,8 +77,9 @@ const buildLogger = ({
   // Check once, here: LOG_LEVEL, LOG_FORMAT and a JS caller pass any string
   const level = parseLevel(rawLevel ?? DEFAULT_LEVEL)
   const format = parseFormat(rawFormat ?? DEFAULT_FORMAT)
-  // A JSON entry never carries color codes
+  // JSON entries carry no color codes, and no animation frames mix with them
   const hasColor = format === "text" && canShowColor()
+  const canAnimate = format === "text" && canShowAnimation()
   let lastCallMs = performance.now()
 
   const buildTypedWrite = (type: FancyType): OutputMethod => {
@@ -123,6 +125,7 @@ const buildLogger = ({
       namespace,
       format,
       hasColor,
+      canAnimate,
       thresholds,
       redactor,
     }),

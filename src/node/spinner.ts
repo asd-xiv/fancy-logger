@@ -14,6 +14,7 @@ type SpinnerFactoryOptions = {
   namespace?: string
   format?: FancyFormat
   hasColor: boolean
+  canAnimate: boolean
   thresholds?: DurationThresholds
   redactor?: (
     input: Record<PropertyKey, unknown>
@@ -53,7 +54,7 @@ type SpinnerStopStats = {
 
 const ELAPSED_MS_DECIMALS = 2
 
-/** Handle returned by `spinner.start`. */
+/** The task that `spinner.start` returns. */
 type SpinnerHandle = {
   setCurrent: (context?: SpinnerContext) => void
   tick: (type?: SpinnerOutcome) => void
@@ -128,29 +129,47 @@ const findFinalType = ({ warn, error }: SpinnerCounts): FancyType => {
 }
 
 /**
+ * The running task, one per process across all loggers. Two animations on one
+ * terminal repaint the same line.
+ */
+let activeTask: object | undefined
+let activeTaskMessage = ""
+let hasWarnedOverlap = false
+
+/**
+ * Emit one process warning, the first time a task starts while another runs.
+ * Node writes the warning, not the logger. The app can catch it with
+ * `process.on("warning")` or silence it with `--no-warnings`.
+ */
+const warnOverlap = (message: string): void => {
+  if (hasWarnedOverlap) {
+    return
+  }
+
+  hasWarnedOverlap = true
+  process.emitWarning(
+    `Task "${message}" started while task "${activeTaskMessage}" runs. The new task writes plain entries`,
+    { code: "FANCY_LOGGER_SPINNER_OVERLAP" }
+  )
+}
+
+/**
  * Build a spinner.
  *
- * Animate with `yocto-spinner` when `hasColor` is true, text format on a
- * stderr that can show color. Else write one plain entry at `start` and one at
- * `stop`.
- * `setCurrent` and `tick` write nothing.
+ * A task that starts when no task runs takes the running slot. It animates
+ * with `yocto-spinner` when `canAnimate` is true. A task that starts while
+ * another runs writes plain entries. The first such task in the process emits
+ * a warning. A plain task writes one entry at `start` and one at `stop`. Its
+ * `setCurrent` and `tick` only count.
  */
 const buildSpinner = ({
   namespace,
   format,
   hasColor,
+  canAnimate,
   thresholds,
   redactor,
 }: SpinnerFactoryOptions): SpinnerInstance => {
-  const yocto = hasColor
-    ? yoctoSpinner({
-        spinner: {
-          frames: [...spinners.bouncingBar.frames],
-          interval: 100,
-        },
-      })
-    : undefined
-
   const sanitizeContext = (input: SpinnerContext): SpinnerContext =>
     redactor ? redactor(input) : input
 
@@ -160,6 +179,25 @@ const buildSpinner = ({
       { context: startContext = {}, total, stopLabel }: SpinnerStartOptions = {}
     ) => {
       const startMs = performance.now()
+      const task = {}
+      let stopStats: SpinnerStopStats | undefined
+
+      if (activeTask === undefined) {
+        activeTask = task
+        activeTaskMessage = message
+      } else {
+        warnOverlap(message)
+      }
+
+      const yocto =
+        activeTask === task && canAnimate
+          ? yoctoSpinner({
+              spinner: {
+                frames: [...spinners.bouncingBar.frames],
+                interval: 100,
+              },
+            })
+          : undefined
       let current = 0
       const counts: SpinnerCounts = {
         success: 0,
@@ -195,6 +233,10 @@ const buildSpinner = ({
 
       return {
         setCurrent: (context = {}) => {
+          if (stopStats) {
+            return
+          }
+
           currentContext = sanitizeContext(context)
 
           if (!yocto) {
@@ -204,6 +246,10 @@ const buildSpinner = ({
           yocto.text = spinnerText()
         },
         tick: (type: SpinnerOutcome = "success") => {
+          if (stopStats) {
+            return
+          }
+
           current++
           counts[type]++
 
@@ -214,8 +260,16 @@ const buildSpinner = ({
           yocto.text = spinnerText()
         },
         stop: ({ label, context = {} }: SpinnerStopOptions = {}) => {
+          if (stopStats) {
+            return stopStats
+          }
+
           if (yocto) {
             yocto.stop()
+          }
+
+          if (activeTask === task) {
+            activeTask = undefined
           }
 
           const elapsedMs = round(performance.now() - startMs, {
@@ -248,7 +302,7 @@ const buildSpinner = ({
             { sinceLastCall: elapsed }
           )
 
-          return {
+          stopStats = {
             processedCount: current,
             expectedTotalCount: total,
             successCount: counts.success,
@@ -256,6 +310,8 @@ const buildSpinner = ({
             errorCount: counts.error,
             elapsedMs,
           }
+
+          return stopStats
         },
       }
     },

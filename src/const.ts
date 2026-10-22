@@ -3,7 +3,7 @@
 /** Entry types this package writes. */
 type FancyType = "error" | "warning" | "info" | "success" | "debug"
 
-/** Logger levels that gate which entry types can print. */
+/** Logger levels. Each one picks the entry types the logger writes. */
 type FancyLevel = "error" | "warning" | "info" | "debug"
 
 /** Format of the entries: text or JSON. */
@@ -11,7 +11,8 @@ type FancyFormat = "text" | "json"
 
 /**
  * Map each logger level to the entry types it allows.
- * `success` has no level, every level allows it.
+ * `success` has no level, so it is not in the map. `canWriteType` writes it
+ * at every level.
  */
 const LEVELS_TO_TYPES: Record<FancyLevel, FancyType[]> = {
   error: ["error"],
@@ -43,7 +44,7 @@ const DEFAULT_LEVEL: string = IS_NODE
 
 /**
  * Each level name and short form, as `_level_rank` in the `lib.sh` of
- * `@asd14/posix-utils` reads them. Keep the two lists in sync
+ * `@asd14/posix-utils` reads them. Keep the two lists in sync.
  */
 const LEVEL_NAMES = new Map<string, FancyLevel>([
   ["error", "error"],
@@ -104,6 +105,18 @@ const canShowColor = (): boolean =>
   !process.env["NODE_ENV"]?.includes("production") &&
   (process.stderr.isTTY ?? false)
 
+/**
+ * Tell if stderr can show an animation: stderr is a terminal, TERM is not
+ * `dumb` and CI is not set.
+ * The same check as `yocto-spinner`, so it never falls back to one line per
+ * update. NO_COLOR turns off color, not the animation.
+ */
+const canShowAnimation = (): boolean =>
+  IS_NODE &&
+  (process.stderr.isTTY ?? false) &&
+  process.env["TERM"] !== "dumb" &&
+  !("CI" in process.env)
+
 const canWriteType = (level: FancyLevel, type: FancyType): boolean =>
   type === "success" || LEVELS_TO_TYPES[level].includes(type)
 
@@ -112,6 +125,7 @@ export {
   DEFAULT_FORMAT,
   LEVELS_TO_TYPES,
   TYPES_TO_LABEL,
+  canShowAnimation,
   canShowColor,
   canWriteType,
   parseFormat,
