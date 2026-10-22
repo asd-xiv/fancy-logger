@@ -1,61 +1,54 @@
-import { bgRed, fgGreen, fgYellow } from "@asd14/node-utils/colors"
-import { formatHRTime } from "@asd14/node-utils/time"
+import { fgGreen, fgRed, fgYellow } from "@asd14/node-utils/colors"
+import { formatDuration } from "@asd14/node-utils/time"
 
-/**
- * Format a duration in milliseconds.
- *
- * Uses `ms` below 1 second, `s` below 1 minute, and `m s` above.
- *
- * @example
- * formatMs(5) // => "5ms"
- * formatMs(1234) // => "1.234s"
- * formatMs(65000) // => "1m 5s"
- */
-const formatMs = (ms: number): string => {
-  if (ms >= 60_000) {
-    const minutes = Math.floor(ms / 60_000)
-    const seconds = Math.floor((ms % 60_000) / 1000)
-    return `${minutes}m ${seconds}s`
-  }
-
-  if (ms >= 1000) {
-    return `${(ms / 1000).toFixed(3)}s`
-  }
-
-  return `${Math.round(ms)}ms`
-}
-
+/** Thresholds that pick the color of a duration. */
 type DurationThresholds = {
-  /** Duration below this threshold prints green. */
+  /** The logger colors a duration below this threshold green. */
   good: number
-  /** Duration below this threshold prints yellow, otherwise red. */
+  /**
+   * The logger colors a duration below this threshold yellow. It colors a
+   * longer duration red.
+   */
   meh: number
 }
 
-/** Default duration thresholds for spinner stop output. */
-const DEFAULT_THRESHOLDS: DurationThresholds = { good: 100, meh: 500 }
-
-/**
- * Format elapsed time since a `performance.now()` start value.
- *
- * When `hasColor` is true, the output color follows `thresholds`.
- */
-const formatSince = (
-  startMs: number,
-  options: { hasColor?: boolean; thresholds?: DurationThresholds } = {}
-): string => {
-  const { hasColor = true, thresholds = DEFAULT_THRESHOLDS } = options
-  const deltaMs = performance.now() - startMs
-  const formatted = `(${formatMs(deltaMs)})`
-
-  if (!hasColor) return formatted
-
-  return deltaMs < thresholds.good
-    ? fgGreen(formatted)
-    : deltaMs < thresholds.meh
-      ? fgYellow(formatted)
-      : bgRed(formatted)
+type FormatDurationOptions = {
+  hasColor?: boolean
+  thresholds?: DurationThresholds
+  /** Decimal places for durations in seconds or below 100ms (default: 2). */
+  decimals?: number
 }
 
-export { formatHRTime, formatMs, formatSince, DEFAULT_THRESHOLDS }
-export type { DurationThresholds }
+/** Default thresholds for `sinceLastCall` and the spinner elapsed time. */
+const DEFAULT_THRESHOLDS: DurationThresholds = { good: 100, meh: 500 }
+
+const DEFAULT_DECIMALS = 2
+
+/**
+ * Format a duration. When `hasColor` is true, color it from `thresholds`.
+ */
+const formatFancyDuration = (
+  durationMs: number,
+  options: FormatDurationOptions = {}
+): string => {
+  const {
+    hasColor = true,
+    thresholds = DEFAULT_THRESHOLDS,
+    decimals = DEFAULT_DECIMALS,
+  } = options
+
+  const formatted = formatDuration(durationMs, { precision: decimals })
+
+  if (!hasColor) {
+    return formatted
+  }
+
+  return durationMs < thresholds.good
+    ? fgGreen(formatted)
+    : durationMs < thresholds.meh
+      ? fgYellow(formatted)
+      : fgRed(formatted)
+}
+
+export { formatFancyDuration, DEFAULT_THRESHOLDS }
+export type { DurationThresholds, FormatDurationOptions }

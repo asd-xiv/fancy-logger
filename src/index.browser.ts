@@ -1,23 +1,18 @@
-import { writeFancy } from "./features/write-fancy.js"
-import type {
-  WriteFancyFormat,
-  WriteFancyLevel,
-} from "./features/write-fancy.js"
+import { writeBrowserFancy } from "./browser/write-fancy.js"
+import { writeBrowserTadaa } from "./browser/write-tadaa.js"
+import type { TadaaInput } from "./browser/write-tadaa.js"
+import { canWriteType } from "./const.js"
+import type { FancyFormat, FancyLevel, FancyType } from "./const.js"
+import { DEFAULT_THRESHOLDS, formatFancyDuration } from "./utils/time.js"
+import type { DurationThresholds } from "./utils/time.js"
 
-const DEFAULT_FORMAT: WriteFancyFormat = "text"
-const DEFAULT_LEVEL: WriteFancyLevel = "info"
+const DEFAULT_FORMAT: FancyFormat = "text"
+const DEFAULT_LEVEL: FancyLevel = "info"
 
 type OutputMethod = (
   message: string,
   variables?: Record<string, unknown>
 ) => void
-
-/** Input payload for `logger.tadaa`. */
-type TadaaInput = {
-  title: string
-  message?: string
-  note?: string
-}
 
 /** Logger API exposed by the browser entrypoint. */
 type LoggerInstance = {
@@ -32,48 +27,17 @@ type LoggerInstance = {
 /** Options for `buildLogger` in browser runtimes. */
 type LoggerFactoryOptions = {
   namespace: string
-  level?: WriteFancyLevel
-  format?: WriteFancyFormat
+  level?: FancyLevel
+  format?: FancyFormat
   output?: "stderr" | "stdout"
+  thresholds?: DurationThresholds
   redactor?: (
     input: Record<PropertyKey, unknown>
   ) => Record<PropertyKey, unknown>
-}
-
-const canShowSuccess = (level: WriteFancyLevel): boolean =>
-  level === "info" || level === "debug"
-
-const writeTadaa = (options: {
-  input: TadaaInput
-  namespace: string
-  level: WriteFancyLevel
-  format: WriteFancyFormat
-  output: "stderr" | "stdout"
-  redactor?: (
-    input: Record<PropertyKey, unknown>
-  ) => Record<PropertyKey, unknown>
-}): void => {
-  const { input, namespace, level, format, output, redactor } = options
-
-  if (!canShowSuccess(level)) {
-    return
-  }
-
-  const { title, message = "", note = "" } = input
-
-  writeFancy({
-    type: "success",
-    namespace,
-    level,
-    format,
-    output,
-    redactor,
-    hasColor: false,
-  })(`TADAA! ${title}`, { message, note })
 }
 
 /**
- * Build a browser logger with text or JSON output.
+ * Build a browser logger with text or JSON format, and a `tadaa` banner.
  *
  * @example
  * import { buildLogger } from "@asd14/fancy-logger/browser"
@@ -90,63 +54,55 @@ const buildLogger = ({
   level = DEFAULT_LEVEL,
   format = DEFAULT_FORMAT,
   output = "stdout",
+  thresholds = DEFAULT_THRESHOLDS,
   redactor,
-}: LoggerFactoryOptions): LoggerInstance => ({
-  error: writeFancy({
-    type: "error",
-    namespace,
-    level,
-    format,
-    output,
-    redactor,
-    hasColor: false,
-  }),
-  warn: writeFancy({
-    type: "warning",
-    namespace,
-    level,
-    format,
-    output,
-    redactor,
-    hasColor: false,
-  }),
-  info: writeFancy({
-    type: "info",
-    namespace,
-    level,
-    format,
-    output,
-    redactor,
-    hasColor: false,
-  }),
-  success: writeFancy({
-    type: "success",
-    namespace,
-    level,
-    format,
-    output,
-    redactor,
-    hasColor: false,
-  }),
-  debug: writeFancy({
-    type: "debug",
-    namespace,
-    level,
-    format,
-    output,
-    hasColor: false,
-  }),
-  tadaa: input => {
-    writeTadaa({
-      input,
+}: LoggerFactoryOptions): LoggerInstance => {
+  let lastCallMs = performance.now()
+
+  const buildOutputMethod = (type: FancyType): OutputMethod => {
+    const write = writeBrowserFancy({
+      type,
       namespace,
-      level,
       format,
       output,
+      thresholds,
       redactor,
     })
-  },
-})
+
+    return (message, variables = {}) => {
+      if (!canWriteType(level, type)) {
+        return
+      }
+
+      const nowMs = performance.now()
+      const sinceLastCallMs = nowMs - lastCallMs
+      lastCallMs = nowMs
+
+      const sinceLastCall = formatFancyDuration(sinceLastCallMs, {
+        hasColor: false,
+        thresholds,
+      })
+
+      write(message, variables, { sinceLastCall, sinceLastCallMs })
+    }
+  }
+
+  return {
+    error: buildOutputMethod("error"),
+    warn: buildOutputMethod("warning"),
+    info: buildOutputMethod("info"),
+    success: buildOutputMethod("success"),
+    debug: buildOutputMethod("debug"),
+    tadaa: input => {
+      writeBrowserTadaa({
+        input,
+        namespace,
+        format,
+        output,
+      })
+    },
+  }
+}
 
 export { buildLogger }
-export type { LoggerInstance, LoggerFactoryOptions, TadaaInput }
+export type { LoggerInstance, LoggerFactoryOptions }

@@ -6,6 +6,17 @@ import { buildLogger } from "./index.node.js"
 let STDOUT_OUTPUT: string[] = []
 
 const originalStdoutWrite = process.stdout.write.bind(process.stdout)
+const originalPerformanceNow = performance.now.bind(performance)
+
+const setNowSequence = (values: number[]): void => {
+  let index = 0
+
+  performance.now = () => {
+    const value = values[index] ?? values.at(-1)
+    index++
+    return value ?? 0
+  }
+}
 
 beforeEach(() => {
   STDOUT_OUTPUT = []
@@ -23,16 +34,111 @@ beforeEach(() => {
 
 afterEach(() => {
   process.stdout.write = originalStdoutWrite
+  performance.now = originalPerformanceNow
+})
+
+describe("buildLogger.sinceLastCall", () => {
+  test("given [text format] should [end each entry with sinceLastCall]", () => {
+    const logger = buildLogger({
+      namespace: "test",
+      level: "debug",
+      format: "text",
+      output: "stdout",
+    })
+
+    logger.debug("First call")
+    logger.debug("Second call")
+
+    const output = STDOUT_OUTPUT.join("")
+
+    match(output, /DBG test: First call .*ms/)
+    match(output, /DBG test: Second call .*ms/)
+    equal(/\(\d+ms\)/.test(output), false)
+    equal(output.includes("sinceLastCall="), false)
+  })
+
+  test("given [JSON format] should [add sinceLastCall as a top-level key]", () => {
+    const logger = buildLogger({
+      namespace: "test",
+      level: "debug",
+      format: "json",
+      output: "stdout",
+    })
+
+    logger.debug("First call", { step: 1 })
+
+    const [firstLog] = STDOUT_OUTPUT
+    if (firstLog === undefined) {
+      throw new Error("Missing entry")
+    }
+
+    const entry = JSON.parse(firstLog) as {
+      vars: {
+        step: number
+        sinceLastCall?: string
+      }
+      sinceLastCall: string
+    }
+
+    equal(entry.vars.step, 1)
+    equal(entry.vars.sinceLastCall, undefined)
+    match(entry.sinceLastCall, /ms|s|m/)
+    equal(entry.sinceLastCall.includes("("), false)
+  })
+
+  test("given [a debug call at info level] should [measure sinceLastCall from the previous printed entry]", () => {
+    setNowSequence([0, 100, 400])
+
+    const logger = buildLogger({
+      namespace: "test",
+      level: "info",
+      format: "text",
+      output: "stdout",
+    })
+
+    logger.debug("Hidden debug")
+    logger.info("Visible info")
+
+    const output = STDOUT_OUTPUT.join("")
+
+    equal(output.includes("Hidden debug"), false)
+    match(output, /INF test: Visible info .*100ms/)
+  })
+})
+
+describe("buildLogger.redactor", () => {
+  test("given [a redactor] should [redact the variables of a debug entry]", () => {
+    const logger = buildLogger({
+      namespace: "test",
+      level: "debug",
+      format: "json",
+      output: "stdout",
+      redactor: input => ({ ...input, token: "[REDACTED]" }),
+    })
+
+    logger.debug("Debug entry", { token: "secret" })
+
+    const [firstLog] = STDOUT_OUTPUT
+    if (firstLog === undefined) {
+      throw new Error("Missing entry")
+    }
+
+    const entry = JSON.parse(firstLog) as {
+      vars: { token: string }
+    }
+
+    equal(entry.vars.token, "[REDACTED]")
+  })
 })
 
 describe("buildLogger.tadaa", () => {
-  test("exposes the tadaa method", () => {
+  test("given [a logger] should [have a tadaa method]", () => {
     const logger = buildLogger({ namespace: "test", output: "stdout" })
 
     equal(typeof logger.tadaa, "function")
   })
 
-  test("prints a tadaa banner at info level in text format", () => {
+  test("given [text format] should [print the tadaa banner with title, message and note]", () => {
     const logger = buildLogger({
       namespace: "test",
       level: "info",
@@ -54,7 +160,7 @@ describe("buildLogger.tadaa", () => {
     match(output, /Connect your MCP client/)
   })
 
-  test("skips tadaa output at warning level", () => {
+  test("given [warning level] should [print the tadaa banner]", () => {
     const logger = buildLogger({
       namespace: "test",
       level: "warning",
@@ -63,13 +169,16 @@ describe("buildLogger.tadaa", () => {
     })
 
     logger.tadaa({
-      title: "This should not print",
+      title: "Always print",
     })
 
-    equal(STDOUT_OUTPUT.length, 0)
+    const output = STDOUT_OUTPUT.join("")
+
+    match(output, /TADAA!/)
+    match(output, /Always print/)
   })
 
-  test("emits one success log entry in json format", () => {
+  test("given [JSON format] should [write the tadaa banner as one success entry]", () => {
     const logger = buildLogger({
       namespace: "test",
       level: "info",
@@ -87,7 +196,7 @@ describe("buildLogger.tadaa", () => {
 
     const [firstLog] = STDOUT_OUTPUT
     if (firstLog === undefined) {
-      throw new Error("Missing log entry")
+      throw new Error("Missing entry")
     }
 
     const entry = JSON.parse(firstLog) as {
@@ -102,5 +211,72 @@ describe("buildLogger.tadaa", () => {
     equal(entry.message, "TADAA! MCP Server Running")
     equal(entry.vars.message, "http://localhost:3000/mcp")
     equal(entry.vars.note, "Connect your MCP client")
+  })
+})
+
+describe("buildLogger.color", () => {
+  const COLOR_CODE = /\u001B\[/
+  const isOriginalTTY = process.stdout.isTTY
+  const originalEnvironment = { ...process.env }
+
+  /**
+   * Set the inputs `canShowColor` reads: `isTTY` of stdout and NO_COLOR. Drop CI
+   * and NODE_ENV, so the tests give the same result in CI and on a local
+   * machine.
+   */
+  const setTerminal = ({
+    isTTY,
+    noColor,
+  }: {
+    isTTY: boolean | undefined
+    noColor?: string
+  }): void => {
+    // Node sets no `isTTY` on an output that is not a terminal, so `undefined`
+    // is the real value there
+    Object.defineProperty(process.stdout, "isTTY", {
+      value: isTTY,
+      configurable: true,
+    })
+    delete process.env["CI"]
+    delete process.env["NODE_ENV"]
+    delete process.env["NO_COLOR"]
+    if (noColor !== undefined) {
+      process.env["NO_COLOR"] = noColor
+    }
+  }
+
+  afterEach(() => {
+    Object.defineProperty(process.stdout, "isTTY", {
+      value: isOriginalTTY,
+      configurable: true,
+    })
+    process.env = { ...originalEnvironment }
+  })
+
+  test("given [an output that is not a terminal] should [print no color codes]", () => {
+    setTerminal({ isTTY: undefined })
+    const logger = buildLogger({ namespace: "test", output: "stdout" })
+
+    logger.info("Ready", { port: 8080 })
+
+    equal(COLOR_CODE.test(STDOUT_OUTPUT.join("")), false)
+  })
+
+  test("given [NO_COLOR on a terminal] should [print no color codes]", () => {
+    setTerminal({ isTTY: true, noColor: "1" })
+    const logger = buildLogger({ namespace: "test", output: "stdout" })
+
+    logger.info("Ready", { port: 8080 })
+
+    equal(COLOR_CODE.test(STDOUT_OUTPUT.join("")), false)
+  })
+
+  test("given [a terminal] should [print color codes]", () => {
+    setTerminal({ isTTY: true })
+    const logger = buildLogger({ namespace: "test", output: "stdout" })
+
+    logger.info("Ready", { port: 8080 })
+
+    match(STDOUT_OUTPUT.join(""), COLOR_CODE)
   })
 })

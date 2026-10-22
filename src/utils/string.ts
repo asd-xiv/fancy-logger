@@ -1,5 +1,5 @@
 /**
- * Convert any JavaScript value to a log string.
+ * Convert any JavaScript value to the text of an entry.
  *
  * Objects are JSON encoded when possible. Circular objects fall back to
  * `String(input)`.
@@ -38,4 +38,36 @@ const stringifyByType = (input: unknown): string => {
   }
 }
 
-export { stringifyByType }
+/**
+ * Return the length of the longest line in `input`, or 0 when `input` is empty
+ * or missing.
+ */
+const maxLineLength = (input?: string) => {
+  if (!input) {
+    return 0
+  }
+
+  let size = 0
+  for (const line of input.split("\n")) {
+    if (size < line.length) {
+      size = line.length
+    }
+  }
+
+  return size
+}
+
+/**
+ * Hash a string to an unsigned 32-bit integer.
+ */
+const hashText = (input: string): number => {
+  let hash = 7
+
+  for (const char of input) {
+    hash = (hash * 31 + char.charCodeAt(0)) >>> 0
+  }
+
+  return hash
+}
+
+export { stringifyByType, maxLineLength, hashText }
