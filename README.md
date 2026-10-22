@@ -3,7 +3,7 @@
 <!-- template-source: skill-default -->
 <!-- spec: - -->
 
-[![CI](https://github.com/asd-xiv/fancy-logger/actions/workflows/main.yml/badge.svg)](https://github.com/asd-xiv/fancy-logger/actions/workflows/main.yml)
+[![CI](https://github.com/asd-xiv/fancy-logger/actions/workflows/release.yml/badge.svg)](https://github.com/asd-xiv/fancy-logger/actions/workflows/release.yml)
 [![npm version](https://img.shields.io/npm/v/@asd14/fancy-logger.svg)](https://www.npmjs.com/package/@asd14/fancy-logger)
 
 # @asd14/fancy-logger
