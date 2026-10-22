@@ -9,12 +9,15 @@ type FancyLevel = "error" | "warning" | "info" | "debug"
 /** Format of the entries: text or JSON. */
 type FancyFormat = "text" | "json"
 
-/** Map each logger level to the entry types it allows. */
+/**
+ * Map each logger level to the entry types it allows.
+ * `success` has no level, every level allows it.
+ */
 const LEVELS_TO_TYPES: Record<FancyLevel, FancyType[]> = {
   error: ["error"],
   warning: ["error", "warning"],
-  info: ["error", "warning", "info", "success"],
-  debug: ["error", "warning", "info", "success", "debug"],
+  info: ["error", "warning", "info"],
+  debug: ["error", "warning", "info", "debug"],
 }
 
 /** Short label per entry type. */
@@ -102,7 +105,7 @@ const canShowColor = (output: "stderr" | "stdout"): boolean =>
   (process[output].isTTY ?? false)
 
 const canWriteType = (level: FancyLevel, type: FancyType): boolean =>
-  LEVELS_TO_TYPES[level].includes(type)
+  type === "success" || LEVELS_TO_TYPES[level].includes(type)
 
 export {
   DEFAULT_LEVEL,

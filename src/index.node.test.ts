@@ -299,6 +299,22 @@ describe("buildLogger.options", () => {
     equal(output.includes("Hidden"), false)
   })
 
+  test("given [level error] should [write a success entry]", () => {
+    const logger = buildLogger({
+      namespace: "test",
+      level: "error",
+      output: "stdout",
+    })
+
+    logger.warn("Hidden")
+    logger.success("Done")
+
+    const output = STDOUT_OUTPUT.join("")
+
+    match(output, /SUC test: Done/)
+    equal(output.includes("Hidden"), false)
+  })
+
   test("given [an unknown level] should [throw when it builds the logger]", () => {
     throws(
       () => buildLogger({ namespace: "test", level: "verbose" as FancyLevel }),

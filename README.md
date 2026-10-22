@@ -202,14 +202,15 @@ Specimen:
 
 ### Hide entries by type
 
-Set `level`. The logger writes the types in the row of its level:
+Set `level`. The logger writes the types in the row of its level, and
+`success` at every level:
 
-| Level            | Writes                                         |
-| :--------------- | :--------------------------------------------- |
-| `error`          | `error`                                        |
-| `warning`        | `error`, `warning`                             |
-| `info` (default) | `error`, `warning`, `info`, `success`          |
-| `debug`          | `error`, `warning`, `info`, `success`, `debug` |
+| Level            | Writes                              |
+| :--------------- | :---------------------------------- |
+| `error`          | `error`                             |
+| `warning`        | `error`, `warning`                  |
+| `info` (default) | `error`, `warning`, `info`          |
+| `debug`          | `error`, `warning`, `info`, `debug` |
 
 ```ts
 import { buildLogger } from "@asd14/fancy-logger/node"
@@ -410,6 +411,8 @@ logger.<method>(message, [variables])
   - JSON entries write them under `vars`
 - `warn` writes the `warning` type. The other methods write the type of their
   name
+- `success` writes at every [level](#hide-entries-by-type), the others only at
+  the levels that allow their type
 
 Node text entries end with the time since the previous entry of these five
 methods, eg. `0.24ms`, `842ms`, `1.26s` or `1m 5s`. Browser text entries show it
