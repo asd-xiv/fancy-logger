@@ -55,7 +55,7 @@ const buildLogger = ({
   thresholds = DEFAULT_THRESHOLDS,
   redactor,
 }: LoggerFactoryOptions): LoggerInstance => {
-  // Check once, here: LOG_LEVEL, LOG_FORMAT and a JS caller pass any string
+  // Check once, here: a JS caller can pass any string
   const level = parseLevel(rawLevel ?? DEFAULT_LEVEL)
   const format = parseFormat(rawFormat ?? DEFAULT_FORMAT)
   let lastCallMs = performance.now()

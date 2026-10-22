@@ -45,7 +45,7 @@ type WriteNodeFancyCallOptions = {
  * Build a Node writer for one entry type.
  *
  * The writer redacts the variables when a `redactor` is set, then writes text
- * or JSON.
+ * or JSON to stderr.
  */
 const writeNodeFancy =
   ({ type, namespace, format, redactor, hasColor }: WriteNodeFancyOptions) =>

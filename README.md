@@ -17,15 +17,15 @@ A `redactor` function rewrites the variables before the logger writes them
 **Spinner with stats**  
 A Node spinner counts successes, warnings and errors, and returns them on stop
 
-![Demo of @asd14/fancy-logger in a terminal](docs/media/demo.gif)
+![Recording of @asd14/fancy-logger in a terminal](docs/media/demo.gif)
 
 <!--
-The demo plays the specimen in examples/demo.ts. Record it again when the text
-format changes.
+The GIF plays the specimen in examples/demo.ts. Record it again when you
+update the text format.
 -->
 
 > [!IMPORTANT]  
-> `@asd14/fancy-logger` needs Node `>=22`.
+> `@asd14/fancy-logger` needs Node `>=22.12.0`.
 
 ## Table of contents
 
@@ -33,7 +33,6 @@ format changes.
 
 - [Quick Start](#quick-start)
   - [Log in the browser](#log-in-the-browser)
-- [Vocabulary](#vocabulary)
 - [How to](#how-to)
   - [Write JSON for a log pipeline](#write-json-for-a-log-pipeline)
   - [Hide entries by type](#hide-entries-by-type)
@@ -65,13 +64,13 @@ Order this README by three principles. Each settles one decision:
 Each section is one Diátaxis type (https://diataxis.fr):
 - Quick Start -> Tutorial
 - How to -> How-to guides
-- Vocabulary and References -> Reference
+- References -> Reference
 
 Each How to with a script shows the code of that script in examples/use-cases/.
 Update both together.
 Each screenshot in docs/media/use-cases/ shows the terminal output of the
-script with the same name, `_` written as `-`. Take it again when the script
-changes.
+script with the same name, `_` written as `-`. Take it again when you update
+the script.
 -->
 
 ## Quick Start
@@ -92,24 +91,14 @@ changes.
    logger.info("Worker ready")
    ```
 
-3. **Run it**
+The Node logger writes each entry to `stderr`.
 
-   ```text
-   INF jobs/import: Worker ready 0.24ms
-   ```
-
-   The entry holds the [type](#vocabulary), eg. `INF`, the namespace, the
-   message and the time since the previous entry.
-
-   Specimen:
-   [`runtime-entrypoints_node.ts`](examples/use-cases/runtime-entrypoints_node.ts)
-
-   ![Terminal output of runtime-entrypoints_node.ts](docs/media/use-cases/runtime-entrypoints-node.png)
+![Terminal output of runtime-entrypoints_node.ts](docs/media/use-cases/runtime-entrypoints-node.png)
 
 ### Log in the browser
 
-Import from `/browser`. It takes the same options and has the same methods,
-without the spinner. It reads no environment variables.
+Import from `/browser`. Its `buildLogger` takes the same options. Its logger has
+the same methods, without `spinner`, and reads no environment variables.
 
 ```ts
 import { buildLogger } from "@asd14/fancy-logger/browser"
@@ -120,18 +109,15 @@ logger.info("UI ready")
 ```
 
 The browser logger writes each entry with the console method of its type:
-`console.error`, `console.warn`, `console.info` for `info` and `success`, or
-`console.debug`. It colors text entries with CSS.
+`error` with `console.error`, `warning` with `console.warn`, `info` and
+`success` with `console.info`, `debug` with `console.debug`. It colors text
+entries with CSS.
 
 Specimen:
 [`runtime-entrypoints_browser.ts`](examples/use-cases/runtime-entrypoints_browser.ts)
 
-## Vocabulary
-
 <!--
-Keep Vocabulary after Quick Start since the reader has no context to place
-the definitions in.
--->
+Use the following terms across the documentation:
 
 | Term          | Means                                                                                                                            |
 | :------------ | :------------------------------------------------------------------------------------------------------------------------------- |
@@ -140,6 +126,7 @@ the definitions in.
 | **Level**     | The option that picks which types a logger writes                                                                                |
 | **Namespace** | The name before the message of each entry                                                                                        |
 | **Variables** | The object a method takes after the message                                                                                      |
+-->
 
 ## How to
 
@@ -150,8 +137,8 @@ early the Quick Start reader has the pain.
 
 ### Write JSON for a log pipeline
 
-Set `format` to `json`. In Node, `LOG_FORMAT=json` in the environment sets the
-same default. The script writes one text entry and one JSON entry:
+Set `format` to `json`. In Node, `LOG_FORMAT=json` makes `json` the default. The
+script writes one text entry and one JSON entry:
 
 ```ts
 import { buildLogger } from "@asd14/fancy-logger/node"
@@ -185,14 +172,13 @@ INF sync: Start sync batch=1 source=crm 0.26ms
 }
 ```
 
-The Node logger writes each entry as one line, to `stderr`. The example above
-shows it expanded. Redirect `stderr` to keep the entries, eg.
-`node app.js 2> app.log`, or merge them with the output of the program with
-`2>&1`.
+The Node logger writes each JSON entry as one line. The example above spreads it
+over several lines. Redirect `stderr` to keep the entries, eg.
+`node app.js 2> app.log`, or merge them into `stdout` with `2>&1`.
 
 > [!NOTE]  
-> The `level` field holds the [type](#vocabulary) of the entry, not the level of
-> the logger.
+> The `level` field holds the [type](#error-warn-info-success-debug) of the
+> entry, not the level of the logger.
 
 Specimen:
 [`text-and-json-output.ts`](examples/use-cases/text-and-json-output.ts)
@@ -216,7 +202,7 @@ import { buildLogger } from "@asd14/fancy-logger/node"
 
 const logger = buildLogger({ namespace: "sync", level: "warning" })
 
-logger.info("This line is hidden")
+logger.info("This entry is hidden")
 logger.warn("One user is stale", { userId: "usr_12" })
 logger.error("Sync failed", { reason: "timeout" })
 ```
@@ -261,8 +247,8 @@ INF auth: Login request email=jane@acme.test token=[REDACTED] password=[REDACTED
 ```
 
 > [!WARNING]  
-> The `redactor` does not see the message or the [`tadaa`](#tadaa) input. Keep
-> secrets out of both.
+> The `redactor` does not see the message, the spinner message or the
+> [`tadaa`](#tadaa) input. Keep secrets out of all three.
 
 Specimen:
 [`variable-redaction-hook.ts`](examples/use-cases/variable-redaction-hook.ts)
@@ -369,17 +355,18 @@ buildLogger({
     [Hide entries by type](#hide-entries-by-type)
   - Node reads the default from [`LOG_LEVEL`](#environment-variables)
   - `tadaa` and `spinner` write at any level
-  - Any case, or a short form: `err`, `warn` or `wrn`, `inf`, `dbg`. With an
-    unknown value, `buildLogger` throws
+  - `LOG_LEVEL` and JavaScript callers can use any case, or a short form: `err`,
+    `warn` or `wrn`, `inf`, `dbg`. With an unknown value, `buildLogger` throws
 - `format: "text" | "json"` (default: `text`)
   - Node reads the default from [`LOG_FORMAT`](#environment-variables)
-  - Any case. With an unknown value, `buildLogger` throws
+  - `LOG_FORMAT` and JavaScript callers can use any case. With an unknown value,
+    `buildLogger` throws
   - The browser logger passes each JSON entry to the console as an object, not
     as a string
 - `thresholds: { good: number; meh: number }` (default:
   `{ good: 100, meh: 500 }`)
-  - Milliseconds that color the time at the end of each text entry, and the
-    elapsed time of the spinner
+  - Milliseconds that pick the color of the time since the previous entry, and
+    of the spinner elapsed time
   - Below `good` is green, below `meh` is yellow, the rest is red
 - `redactor: (variables) => variables` (default: none)
   - Rewrites the variables of each entry and each spinner context
@@ -440,8 +427,8 @@ logger.tadaa({
 ```
 
 - In Node text, two borders surround the lines. Each border is as wide as the
-  content plus 25 columns, at most the width of the terminal, or 80 columns when
-  `stderr` is not a terminal
+  content plus 25 columns, at most the width of the terminal, or at most 80
+  columns when `stderr` is not a terminal
 - In browser text, one `TADAA! <namespace>: <title>` line and an object with
   `message` and `note`
 - In JSON, a `success` entry with the message `TADAA! <title>`, `message` and
@@ -459,16 +446,20 @@ logger.spinner.start(message, { [context], [total], [stopLabel] }) → task
 ```
 
 - `start`
+  - One task runs at a time per process, across all loggers. A `start` while
+    another task runs emits a `FANCY_LOGGER_SPINNER_OVERLAP` process warning,
+    once per process. The new task writes plain entries
   - `context: Record<string, unknown>` (default: `{}`)
     - The spinner shows these variables on each update and on the stop entry
   - `total: number`
     - The expected item count. The progress shows `[2/3]` with it, `[2]` without
       it
   - `stopLabel: string` (default: `done`)
-    - The word after the message on the stop entry, eg. `Sync users…done`
+    - The text after the message on the stop entry, eg. `Sync users…done`
 - `setCurrent`
   - `context: Record<string, unknown>` (default: `{}`)
-    - Variables of the current item. Each call replaces the previous ones
+    - Variables of the current item. Each call replaces the previous ones. The
+      stop entry does not show them
 - `tick`
   - `outcome: "success" | "warn" | "error"` (default: `success`)
   - Counts one item. After the first `warn` or `error`, the progress shows each
@@ -479,8 +470,8 @@ logger.spinner.start(message, { [context], [total], [stopLabel] }) → task
     - Variables added to the `start` context on the stop entry
   - Writes one entry. Its type is `error` if any tick was `error`, else
     `warning` if any tick was `warn`, else `success`
-  - The entry ends with the time since `start`, not the time since the previous
-    entry
+  - The entry carries the time since `start`, not the time since the previous
+    entry. In JSON, `sinceLastCall` holds it
   - Returns the stats:
 
     - `processedCount`: the tick count
@@ -488,9 +479,14 @@ logger.spinner.start(message, { [context], [total], [stopLabel] }) → task
     - `successCount`, `warningCount`, `errorCount`: the tick count per outcome
     - `elapsedMs`: the time since `start`, rounded to 2 decimals
 
-The spinner animates on `stderr`, only when [color](#turn-off-color) is on.
-Otherwise `start` writes one `info` entry, `setCurrent` and `tick` write
-nothing, and `stop` writes the stop entry.
+  - After `stop`, the task ignores `setCurrent` and `tick`, and `stop` returns
+    the same stats
+
+The spinner animates on `stderr` when `format` is `text`, `stderr` is a
+terminal, `TERM` is not `dumb` and `CI` is not set. Otherwise the task writes
+plain entries: `start` writes one `info` entry, `setCurrent` and `tick` only
+count, and `stop` writes the stop entry. `NO_COLOR` turns off the color of the
+animation, not the animation.
 
 ### Environment variables
 
@@ -504,6 +500,10 @@ The browser logger reads none of them.
   - `/node` reads it once, when you import it
 - `NO_COLOR`, `CI`, `NODE_ENV`
   - Turn off color, see [Turn off color](#turn-off-color)
+  - The Node logger reads them on each `buildLogger` call
+- `TERM`, `CI`
+  - `TERM=dumb` or any `CI` turns off the spinner animation, see
+    [`spinner`](#spinner)
   - The Node logger reads them on each `buildLogger` call
 
 ## Changelog

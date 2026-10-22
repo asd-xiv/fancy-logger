@@ -32,7 +32,7 @@ const setNowSequence = (values: number[]): void => {
   }
 }
 
-/** Count the calls per console method, in the order of `CONSOLE_METHODS` */
+/** Count the calls per console method, in the order of `CONSOLE_METHODS`. */
 const countCalls = (): number[] =>
   CONSOLE_METHODS.map(method => CONSOLE_CALLS[method].length)
 
@@ -122,7 +122,7 @@ describe("buildLogger.browser", () => {
     deepEqual(countCalls(), [1, 1, 2, 1])
   })
 
-  test("given [a debug call at info level] should [measure sinceLastCall from the previous printed entry]", () => {
+  test("given [a debug call at info level] should [measure sinceLastCall from the previous written entry]", () => {
     setNowSequence([0, 100, 400])
 
     const logger = buildLogger({

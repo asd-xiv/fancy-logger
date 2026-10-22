@@ -1,8 +1,8 @@
 /**
  * Convert any JavaScript value to the text of an entry.
  *
- * Objects are JSON encoded when possible. Circular objects fall back to
- * `String(input)`.
+ * Encode an object as JSON. Fall back to `String(input)` when JSON cannot
+ * encode it, eg. a circular object.
  */
 const stringifyByType = (input: unknown): string => {
   if (input === null) return "null"

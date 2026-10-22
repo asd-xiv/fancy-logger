@@ -4,8 +4,8 @@ import { hashText } from "../utils/string.js"
 import type { DurationThresholds } from "../utils/time.js"
 
 /**
- * The console method of each entry type, so the browser filters and styles
- * entries by their type, eg. errors in red with a stack trace
+ * The console method of each entry type, so the browser console filters and
+ * styles entries by type, eg. errors in red with a stack trace.
  */
 const TYPES_TO_CONSOLE_METHOD: Record<
   FancyType,
