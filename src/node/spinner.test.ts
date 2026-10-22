@@ -3,9 +3,9 @@ import { afterEach, beforeEach, describe, test } from "node:test"
 
 import { buildSpinner } from "./spinner.js"
 
-let STDOUT_OUTPUT: string[] = []
+let STDERR_OUTPUT: string[] = []
 
-const originalStdoutWrite = process.stdout.write.bind(process.stdout)
+const originalStderrWrite = process.stderr.write.bind(process.stderr)
 const originalPerformanceNow = performance.now.bind(performance)
 
 const setNowSequence = (values: number[]): void => {
@@ -19,21 +19,21 @@ const setNowSequence = (values: number[]): void => {
 }
 
 beforeEach(() => {
-  STDOUT_OUTPUT = []
+  STDERR_OUTPUT = []
 
-  const writeMock: typeof process.stdout.write = chunk => {
-    STDOUT_OUTPUT.push(
+  const writeMock: typeof process.stderr.write = chunk => {
+    STDERR_OUTPUT.push(
       typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8")
     )
 
     return true
   }
 
-  process.stdout.write = writeMock
+  process.stderr.write = writeMock
 })
 
 afterEach(() => {
-  process.stdout.write = originalStdoutWrite
+  process.stderr.write = originalStderrWrite
   performance.now = originalPerformanceNow
 })
 
@@ -42,7 +42,6 @@ describe("buildSpinner", () => {
     const spinner = buildSpinner({
       namespace: "test",
       format: "text",
-      output: "stdout",
       hasColor: false,
     })
 
@@ -61,7 +60,6 @@ describe("buildSpinner", () => {
     const spinner = buildSpinner({
       namespace: "test",
       format: "text",
-      output: "stdout",
       hasColor: false,
     })
 
@@ -77,7 +75,7 @@ describe("buildSpinner", () => {
     task.tick("error")
     task.stop({ context: { run: 1 } })
 
-    const output = STDOUT_OUTPUT.join("")
+    const output = STDERR_OUTPUT.join("")
 
     match(output, /INF test: Sync users batch=1 \[0\/2]/)
     equal(output.includes("[0/2]…"), false)
@@ -92,7 +90,6 @@ describe("buildSpinner", () => {
     const spinner = buildSpinner({
       namespace: "test",
       format: "text",
-      output: "stdout",
       hasColor: false,
     })
 
@@ -105,7 +102,7 @@ describe("buildSpinner", () => {
     task.tick("warn")
     task.stop({ label: "Sync finished with warnings" })
 
-    const output = STDOUT_OUTPUT.join("")
+    const output = STDERR_OUTPUT.join("")
 
     match(
       output,
@@ -118,7 +115,6 @@ describe("buildSpinner", () => {
     const spinner = buildSpinner({
       namespace: "test",
       format: "text",
-      output: "stdout",
       hasColor: false,
     })
 
@@ -131,7 +127,7 @@ describe("buildSpinner", () => {
     task.tick("warn")
     task.stop()
 
-    const output = STDOUT_OUTPUT.join("")
+    const output = STDERR_OUTPUT.join("")
 
     match(
       output,
@@ -146,7 +142,6 @@ describe("buildSpinner", () => {
     const spinner = buildSpinner({
       namespace: "test",
       format: "text",
-      output: "stdout",
       hasColor: false,
     })
 

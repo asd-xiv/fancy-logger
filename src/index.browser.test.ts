@@ -1,13 +1,25 @@
-import { equal, match } from "node:assert/strict"
+import { deepEqual, equal, match } from "node:assert/strict"
 import { afterEach, beforeEach, describe, test } from "node:test"
 
 import { buildLogger } from "./index.browser.js"
 
-let LOG_ARGS: unknown[][] = []
-let ERROR_ARGS: unknown[][] = []
+type ConsoleMethod = "error" | "warn" | "info" | "debug"
 
-const originalConsoleLog = console.log
-const originalConsoleError = console.error
+const CONSOLE_METHODS: ConsoleMethod[] = ["error", "warn", "info", "debug"]
+
+let CONSOLE_CALLS: Record<ConsoleMethod, unknown[][]> = {
+  error: [],
+  warn: [],
+  info: [],
+  debug: [],
+}
+
+const originalConsole = {
+  error: console.error,
+  warn: console.warn,
+  info: console.info,
+  debug: console.debug,
+}
 const originalPerformanceNow = performance.now.bind(performance)
 
 const setNowSequence = (values: number[]): void => {
@@ -20,22 +32,24 @@ const setNowSequence = (values: number[]): void => {
   }
 }
 
+/** Count the calls per console method, in the order of `CONSOLE_METHODS` */
+const countCalls = (): number[] =>
+  CONSOLE_METHODS.map(method => CONSOLE_CALLS[method].length)
+
 beforeEach(() => {
-  LOG_ARGS = []
-  ERROR_ARGS = []
+  CONSOLE_CALLS = { error: [], warn: [], info: [], debug: [] }
 
-  console.log = (...logArguments: unknown[]) => {
-    LOG_ARGS.push(logArguments)
-  }
-
-  console.error = (...logArguments: unknown[]) => {
-    ERROR_ARGS.push(logArguments)
+  for (const method of CONSOLE_METHODS) {
+    console[method] = (...logArguments: unknown[]) => {
+      CONSOLE_CALLS[method].push(logArguments)
+    }
   }
 })
 
 afterEach(() => {
-  console.log = originalConsoleLog
-  console.error = originalConsoleError
+  for (const method of CONSOLE_METHODS) {
+    console[method] = originalConsole[method]
+  }
   performance.now = originalPerformanceNow
 })
 
@@ -45,26 +59,23 @@ describe("buildLogger.browser", () => {
       namespace: "web/app",
       level: "debug",
       format: "text",
-      output: "stdout",
     })
 
     logger.info("Loaded", { route: "/home" })
 
-    const [firstCall] = LOG_ARGS
+    const [firstCall] = CONSOLE_CALLS.info
     if (firstCall === undefined) {
-      throw new Error("Missing console.log call")
+      throw new Error("Missing console.info call")
     }
 
-    const [template, , , , , , payload] = firstCall
+    const [header, , , , , , variables] = firstCall
 
-    if (typeof template !== "string") {
+    if (typeof header !== "string") {
       throw new TypeError("Missing header")
     }
 
-    match(template, /%cINF%c %cweb\/app%c: Loaded%c /)
-
-    const outputPayload = payload as { route: string }
-    equal(outputPayload.route, "/home")
+    match(header, /%cINF%c %cweb\/app%c: Loaded%c /)
+    equal((variables as { route: string }).route, "/home")
   })
 
   test("given [JSON format] should [write the entry as an object with a top-level sinceLastCall]", () => {
@@ -72,14 +83,13 @@ describe("buildLogger.browser", () => {
       namespace: "web/app",
       level: "debug",
       format: "json",
-      output: "stdout",
     })
 
     logger.info("Loaded", { route: "/home" })
 
-    const [firstCall] = LOG_ARGS
+    const [firstCall] = CONSOLE_CALLS.info
     if (firstCall === undefined) {
-      throw new Error("Missing console.log call")
+      throw new Error("Missing console.info call")
     }
 
     const [entry] = firstCall as [
@@ -99,18 +109,17 @@ describe("buildLogger.browser", () => {
     match(entry.sinceLastCall, /ms|s|m/)
   })
 
-  test("given [stderr output] should [write with console.error]", () => {
-    const logger = buildLogger({
-      namespace: "web/app",
-      level: "debug",
-      format: "text",
-      output: "stderr",
-    })
+  test("given [each method] should [write with the console method of its type]", () => {
+    const logger = buildLogger({ namespace: "web/app", level: "debug" })
 
-    logger.error("Request failed", { status: 500 })
+    logger.error("Failed")
+    logger.warn("Stale")
+    logger.info("Loaded")
+    logger.success("Saved")
+    logger.debug("Cache miss")
 
-    equal(LOG_ARGS.length, 0)
-    equal(ERROR_ARGS.length, 1)
+    // error, warn, info (info and success), debug
+    deepEqual(countCalls(), [1, 1, 2, 1])
   })
 
   test("given [a debug call at info level] should [measure sinceLastCall from the previous printed entry]", () => {
@@ -120,33 +129,31 @@ describe("buildLogger.browser", () => {
       namespace: "web/app",
       level: "info",
       format: "text",
-      output: "stdout",
     })
 
     logger.debug("Hidden debug")
     logger.info("Visible info")
 
-    equal(LOG_ARGS.length, 1)
+    deepEqual(countCalls(), [0, 0, 1, 0])
 
-    const [firstCall] = LOG_ARGS
+    const [firstCall] = CONSOLE_CALLS.info
     if (firstCall === undefined) {
-      throw new Error("Missing console.log call")
+      throw new Error("Missing console.info call")
     }
 
-    const [template] = firstCall
-    if (typeof template !== "string") {
+    const [header] = firstCall
+    if (typeof header !== "string") {
       throw new TypeError("Missing header")
     }
 
-    match(template, /Visible info%c 100ms$/)
+    match(header, /Visible info%c 100ms$/)
   })
 
-  test("given [stderr output] should [write the tadaa banner with console.error]", () => {
+  test("given [warning level] should [write the tadaa banner with console.info]", () => {
     const logger = buildLogger({
       namespace: "web/app",
-      level: "info",
+      level: "warning",
       format: "text",
-      output: "stderr",
     })
 
     logger.tadaa({
@@ -155,38 +162,14 @@ describe("buildLogger.browser", () => {
       note: "Open /chat",
     })
 
-    equal(LOG_ARGS.length, 0)
-    equal(ERROR_ARGS.length, 1)
+    deepEqual(countCalls(), [0, 0, 1, 0])
 
-    const [firstCall] = ERROR_ARGS
+    const [firstCall] = CONSOLE_CALLS.info
     if (firstCall === undefined) {
-      throw new Error("Missing console.error call")
+      throw new Error("Missing console.info call")
     }
 
-    const [headline] = firstCall
-    equal(headline, "TADAA! web/app: Session ready")
-  })
-
-  test("given [warning level] should [print the tadaa banner]", () => {
-    const logger = buildLogger({
-      namespace: "web/app",
-      level: "warning",
-      format: "text",
-      output: "stdout",
-    })
-
-    logger.tadaa({
-      title: "Always print",
-    })
-
-    equal(LOG_ARGS.length, 1)
-
-    const [firstCall] = LOG_ARGS
-    if (firstCall === undefined) {
-      throw new Error("Missing console.log call")
-    }
-
-    const [headline] = firstCall
-    equal(headline, "TADAA! web/app: Always print")
+    const [header] = firstCall
+    equal(header, "TADAA! web/app: Session ready")
   })
 })

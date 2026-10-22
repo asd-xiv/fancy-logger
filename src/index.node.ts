@@ -36,7 +36,6 @@ type LoggerFactoryOptions = {
   namespace: string
   level?: FancyLevel
   format?: FancyFormat
-  output?: "stderr" | "stdout"
   thresholds?: DurationThresholds
   redactor?: (
     input: Record<PropertyKey, unknown>
@@ -71,7 +70,6 @@ const buildLogger = ({
   namespace,
   level: rawLevel,
   format: rawFormat,
-  output = "stderr",
   thresholds = DEFAULT_THRESHOLDS,
   redactor,
 }: LoggerFactoryOptions): LoggerInstance => {
@@ -79,7 +77,7 @@ const buildLogger = ({
   const level = parseLevel(rawLevel ?? DEFAULT_LEVEL)
   const format = parseFormat(rawFormat ?? DEFAULT_FORMAT)
   // A JSON entry never carries color codes
-  const hasColor = format === "text" && canShowColor(output)
+  const hasColor = format === "text" && canShowColor()
   let lastCallMs = performance.now()
 
   const buildTypedWrite = (type: FancyType): OutputMethod => {
@@ -87,7 +85,6 @@ const buildLogger = ({
       type,
       namespace,
       format,
-      output,
       redactor,
       hasColor,
     })
@@ -119,14 +116,12 @@ const buildLogger = ({
         input,
         namespace,
         format,
-        output,
         hasColor,
       })
     },
     spinner: buildSpinner({
       namespace,
       format,
-      output,
       hasColor,
       thresholds,
       redactor,

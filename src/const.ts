@@ -93,16 +93,16 @@ const parseFormat = (input: string): FancyFormat => {
 }
 
 /**
- * Tell if `output` can show color. Return false outside Node, or when NO_COLOR
- * is non-empty, CI is non-empty, NODE_ENV contains `production`, or `output` is
- * not a terminal.
+ * Tell if stderr, where the Node logger writes, can show color. Return false
+ * outside Node, or when NO_COLOR is non-empty, CI is non-empty, NODE_ENV
+ * contains `production`, or stderr is not a terminal.
  */
-const canShowColor = (output: "stderr" | "stdout"): boolean =>
+const canShowColor = (): boolean =>
   IS_NODE &&
   !process.env["NO_COLOR"] &&
   !process.env["CI"] &&
   !process.env["NODE_ENV"]?.includes("production") &&
-  (process[output].isTTY ?? false)
+  (process.stderr.isTTY ?? false)
 
 const canWriteType = (level: FancyLevel, type: FancyType): boolean =>
   type === "success" || LEVELS_TO_TYPES[level].includes(type)

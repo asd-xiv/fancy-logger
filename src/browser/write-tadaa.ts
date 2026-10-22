@@ -10,18 +10,17 @@ type WriteBrowserTadaaOptions = {
   input: TadaaInput
   namespace: string
   format: FancyFormat
-  output: "stderr" | "stdout"
 }
 
 /**
  * Write a `tadaa` banner: a header plus `{ message, note }` in text format, one
- * `success` entry in JSON format. No `level` guard applies.
+ * `success` entry in JSON format, both through `console.info`. No `level` guard
+ * applies.
  */
 const writeBrowserTadaa = ({
   input: { title, message = "", note = "" },
   namespace,
   format,
-  output,
 }: WriteBrowserTadaaOptions): void => {
   if (format === "json") {
     const entry = {
@@ -35,18 +34,11 @@ const writeBrowserTadaa = ({
       },
     }
 
-    if (output === "stderr") {
-      console.error(entry)
-      return
-    }
-
-    console.log(entry)
+    console.info(entry)
     return
   }
 
-  const write = output === "stderr" ? console.error : console.log
-
-  write(`TADAA! ${namespace}: ${title}`, {
+  console.info(`TADAA! ${namespace}: ${title}`, {
     message,
     note,
   })

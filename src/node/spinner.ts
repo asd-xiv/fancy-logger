@@ -13,7 +13,6 @@ import type { DurationThresholds } from "../utils/time.js"
 type SpinnerFactoryOptions = {
   namespace?: string
   format?: FancyFormat
-  output?: "stderr" | "stdout"
   hasColor: boolean
   thresholds?: DurationThresholds
   redactor?: (
@@ -131,15 +130,14 @@ const findFinalType = ({ warn, error }: SpinnerCounts): FancyType => {
 /**
  * Build a spinner.
  *
- * Animate with `yocto-spinner` when `hasColor` is true, text format on an
- * output that can show color. Else write one plain entry at `start` and one at
+ * Animate with `yocto-spinner` when `hasColor` is true, text format on a
+ * stderr that can show color. Else write one plain entry at `start` and one at
  * `stop`.
  * `setCurrent` and `tick` write nothing.
  */
 const buildSpinner = ({
   namespace,
   format,
-  output,
   hasColor,
   thresholds,
   redactor,
@@ -191,7 +189,6 @@ const buildSpinner = ({
           type: "info",
           namespace,
           format,
-          output,
           hasColor,
         })(spinnerText())
       }
@@ -244,7 +241,6 @@ const buildSpinner = ({
             type: finalType,
             namespace,
             format,
-            output,
             hasColor,
           })(
             `${message}…${finalLabel}${contextText.length === 0 ? "" : ` ${contextText}`} ${progressText}`,

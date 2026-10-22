@@ -4,9 +4,9 @@ import { afterEach, beforeEach, describe, test } from "node:test"
 import type { FancyFormat, FancyLevel } from "./const.js"
 import { buildLogger } from "./index.node.js"
 
-let STDOUT_OUTPUT: string[] = []
+let STDERR_OUTPUT: string[] = []
 
-const originalStdoutWrite = process.stdout.write.bind(process.stdout)
+const originalStderrWrite = process.stderr.write.bind(process.stderr)
 const originalPerformanceNow = performance.now.bind(performance)
 
 const setNowSequence = (values: number[]): void => {
@@ -20,21 +20,21 @@ const setNowSequence = (values: number[]): void => {
 }
 
 beforeEach(() => {
-  STDOUT_OUTPUT = []
+  STDERR_OUTPUT = []
 
-  const writeMock: typeof process.stdout.write = chunk => {
-    STDOUT_OUTPUT.push(
+  const writeMock: typeof process.stderr.write = chunk => {
+    STDERR_OUTPUT.push(
       typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8")
     )
 
     return true
   }
 
-  process.stdout.write = writeMock
+  process.stderr.write = writeMock
 })
 
 afterEach(() => {
-  process.stdout.write = originalStdoutWrite
+  process.stderr.write = originalStderrWrite
   performance.now = originalPerformanceNow
 })
 
@@ -44,13 +44,12 @@ describe("buildLogger.sinceLastCall", () => {
       namespace: "test",
       level: "debug",
       format: "text",
-      output: "stdout",
     })
 
     logger.debug("First call")
     logger.debug("Second call")
 
-    const output = STDOUT_OUTPUT.join("")
+    const output = STDERR_OUTPUT.join("")
 
     match(output, /DBG test: First call .*ms/)
     match(output, /DBG test: Second call .*ms/)
@@ -63,12 +62,11 @@ describe("buildLogger.sinceLastCall", () => {
       namespace: "test",
       level: "debug",
       format: "json",
-      output: "stdout",
     })
 
     logger.debug("First call", { step: 1 })
 
-    const [firstLog] = STDOUT_OUTPUT
+    const [firstLog] = STDERR_OUTPUT
     if (firstLog === undefined) {
       throw new Error("Missing entry")
     }
@@ -94,13 +92,12 @@ describe("buildLogger.sinceLastCall", () => {
       namespace: "test",
       level: "info",
       format: "text",
-      output: "stdout",
     })
 
     logger.debug("Hidden debug")
     logger.info("Visible info")
 
-    const output = STDOUT_OUTPUT.join("")
+    const output = STDERR_OUTPUT.join("")
 
     equal(output.includes("Hidden debug"), false)
     match(output, /INF test: Visible info .*100ms/)
@@ -113,13 +110,12 @@ describe("buildLogger.redactor", () => {
       namespace: "test",
       level: "debug",
       format: "json",
-      output: "stdout",
       redactor: input => ({ ...input, token: "[REDACTED]" }),
     })
 
     logger.debug("Debug entry", { token: "secret" })
 
-    const [firstLog] = STDOUT_OUTPUT
+    const [firstLog] = STDERR_OUTPUT
     if (firstLog === undefined) {
       throw new Error("Missing entry")
     }
@@ -134,7 +130,7 @@ describe("buildLogger.redactor", () => {
 
 describe("buildLogger.tadaa", () => {
   test("given [a logger] should [have a tadaa method]", () => {
-    const logger = buildLogger({ namespace: "test", output: "stdout" })
+    const logger = buildLogger({ namespace: "test" })
 
     equal(typeof logger.tadaa, "function")
   })
@@ -144,7 +140,6 @@ describe("buildLogger.tadaa", () => {
       namespace: "test",
       level: "info",
       format: "text",
-      output: "stdout",
     })
 
     logger.tadaa({
@@ -153,7 +148,7 @@ describe("buildLogger.tadaa", () => {
       note: "Connect your MCP client",
     })
 
-    const output = STDOUT_OUTPUT.join("")
+    const output = STDERR_OUTPUT.join("")
 
     match(output, /TADAA!/)
     match(output, /MCP Server Running/)
@@ -166,14 +161,13 @@ describe("buildLogger.tadaa", () => {
       namespace: "test",
       level: "warning",
       format: "text",
-      output: "stdout",
     })
 
     logger.tadaa({
       title: "Always print",
     })
 
-    const output = STDOUT_OUTPUT.join("")
+    const output = STDERR_OUTPUT.join("")
 
     match(output, /TADAA!/)
     match(output, /Always print/)
@@ -184,7 +178,6 @@ describe("buildLogger.tadaa", () => {
       namespace: "test",
       level: "info",
       format: "json",
-      output: "stdout",
     })
 
     logger.tadaa({
@@ -193,9 +186,9 @@ describe("buildLogger.tadaa", () => {
       note: "Connect your MCP client",
     })
 
-    equal(STDOUT_OUTPUT.length, 1)
+    equal(STDERR_OUTPUT.length, 1)
 
-    const [firstLog] = STDOUT_OUTPUT
+    const [firstLog] = STDERR_OUTPUT
     if (firstLog === undefined) {
       throw new Error("Missing entry")
     }
@@ -217,11 +210,11 @@ describe("buildLogger.tadaa", () => {
 
 describe("buildLogger.color", () => {
   const COLOR_CODE = /\u001B\[/
-  const isOriginalTTY = process.stdout.isTTY
+  const isOriginalTTY = process.stderr.isTTY
   const originalEnvironment = { ...process.env }
 
   /**
-   * Set the inputs `canShowColor` reads: `isTTY` of stdout and NO_COLOR. Drop CI
+   * Set the inputs `canShowColor` reads: `isTTY` of stderr and NO_COLOR. Drop CI
    * and NODE_ENV, so the tests give the same result in CI and on a local
    * machine.
    */
@@ -234,7 +227,7 @@ describe("buildLogger.color", () => {
   }): void => {
     // Node sets no `isTTY` on an output that is not a terminal, so `undefined`
     // is the real value there
-    Object.defineProperty(process.stdout, "isTTY", {
+    Object.defineProperty(process.stderr, "isTTY", {
       value: isTTY,
       configurable: true,
     })
@@ -247,7 +240,7 @@ describe("buildLogger.color", () => {
   }
 
   afterEach(() => {
-    Object.defineProperty(process.stdout, "isTTY", {
+    Object.defineProperty(process.stderr, "isTTY", {
       value: isOriginalTTY,
       configurable: true,
     })
@@ -256,29 +249,29 @@ describe("buildLogger.color", () => {
 
   test("given [an output that is not a terminal] should [print no color codes]", () => {
     setTerminal({ isTTY: undefined })
-    const logger = buildLogger({ namespace: "test", output: "stdout" })
+    const logger = buildLogger({ namespace: "test" })
 
     logger.info("Ready", { port: 8080 })
 
-    equal(COLOR_CODE.test(STDOUT_OUTPUT.join("")), false)
+    equal(COLOR_CODE.test(STDERR_OUTPUT.join("")), false)
   })
 
   test("given [NO_COLOR on a terminal] should [print no color codes]", () => {
     setTerminal({ isTTY: true, noColor: "1" })
-    const logger = buildLogger({ namespace: "test", output: "stdout" })
+    const logger = buildLogger({ namespace: "test" })
 
     logger.info("Ready", { port: 8080 })
 
-    equal(COLOR_CODE.test(STDOUT_OUTPUT.join("")), false)
+    equal(COLOR_CODE.test(STDERR_OUTPUT.join("")), false)
   })
 
   test("given [a terminal] should [print color codes]", () => {
     setTerminal({ isTTY: true })
-    const logger = buildLogger({ namespace: "test", output: "stdout" })
+    const logger = buildLogger({ namespace: "test" })
 
     logger.info("Ready", { port: 8080 })
 
-    match(STDOUT_OUTPUT.join(""), COLOR_CODE)
+    match(STDERR_OUTPUT.join(""), COLOR_CODE)
   })
 
   test("given [JSON format on a terminal] should [write the spinner stop entry without color codes]", () => {
@@ -286,7 +279,6 @@ describe("buildLogger.color", () => {
     const logger = buildLogger({
       namespace: "test",
       format: "json",
-      output: "stdout",
     })
 
     const task = logger.spinner.start("Sync users", {
@@ -297,7 +289,7 @@ describe("buildLogger.color", () => {
     task.stop()
 
     // JSON escapes the escape byte, so check the parsed fields
-    const stopLine = STDOUT_OUTPUT.at(-1)
+    const stopLine = STDERR_OUTPUT.at(-1)
     if (stopLine === undefined) {
       throw new Error("Missing entry")
     }
@@ -316,13 +308,12 @@ describe("buildLogger.options", () => {
     const logger = buildLogger({
       namespace: "test",
       level: "warn" as FancyLevel,
-      output: "stdout",
     })
 
     logger.warn("Stale")
     logger.info("Hidden")
 
-    const output = STDOUT_OUTPUT.join("")
+    const output = STDERR_OUTPUT.join("")
 
     match(output, /WRN test: Stale/)
     equal(output.includes("Hidden"), false)
@@ -332,13 +323,12 @@ describe("buildLogger.options", () => {
     const logger = buildLogger({
       namespace: "test",
       level: "error",
-      output: "stdout",
     })
 
     logger.warn("Hidden")
     logger.success("Done")
 
-    const output = STDOUT_OUTPUT.join("")
+    const output = STDERR_OUTPUT.join("")
 
     match(output, /SUC test: Done/)
     equal(output.includes("Hidden"), false)

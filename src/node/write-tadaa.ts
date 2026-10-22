@@ -2,7 +2,6 @@ import { combine, fgGray } from "@asd14/node-utils/colors"
 import { icons } from "@asd14/node-utils/terminal"
 
 import type { FancyFormat } from "../const.js"
-import { write } from "../utils/runtime.js"
 import { maxLineLength } from "../utils/string.js"
 
 type TadaaInput = {
@@ -15,7 +14,6 @@ type WriteNodeTadaaOptions = {
   input: TadaaInput
   namespace: string
   format: FancyFormat
-  output: "stderr" | "stdout"
   hasColor: boolean
 }
 
@@ -27,7 +25,6 @@ const writeNodeTadaa = ({
   input: { title, message = "", note = "" },
   namespace,
   format,
-  output,
   hasColor,
 }: WriteNodeTadaaOptions): void => {
   if (format === "json") {
@@ -42,11 +39,11 @@ const writeNodeTadaa = ({
       },
     }
 
-    write(output, JSON.stringify(entry) + "\n")
+    process.stderr.write(JSON.stringify(entry) + "\n")
     return
   }
 
-  const termWidth = process.stdout.columns || 80
+  const termWidth = process.stderr.columns || 80
   const contentLength = Math.max(
     title.length,
     maxLineLength(message),
@@ -73,7 +70,7 @@ const writeNodeTadaa = ({
     "",
   ].filter((line: string | false) => line !== false)
 
-  write(output, lines.join("\n"))
+  process.stderr.write(lines.join("\n"))
 }
 
 export { writeNodeTadaa }

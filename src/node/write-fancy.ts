@@ -3,7 +3,6 @@ import { combine, fgGray } from "@asd14/node-utils/colors"
 import { TYPES_TO_LABEL } from "../const.js"
 import type { FancyFormat, FancyType } from "../const.js"
 import { formatVariables } from "../utils/format-variables.js"
-import { write } from "../utils/runtime.js"
 
 type Theme = {
   label: string
@@ -32,7 +31,6 @@ type WriteNodeFancyOptions = {
   type: FancyType
   namespace?: string
   format?: FancyFormat
-  output?: "stderr" | "stdout"
   redactor?: (
     input: Record<PropertyKey, unknown>
   ) => Record<PropertyKey, unknown>
@@ -50,14 +48,7 @@ type WriteNodeFancyCallOptions = {
  * or JSON.
  */
 const writeNodeFancy =
-  ({
-    type,
-    namespace,
-    format,
-    output = "stderr",
-    redactor,
-    hasColor,
-  }: WriteNodeFancyOptions) =>
+  ({ type, namespace, format, redactor, hasColor }: WriteNodeFancyOptions) =>
   (
     message: string,
     variables: Record<string, unknown> = {},
@@ -75,7 +66,7 @@ const writeNodeFancy =
         ...(sinceLastCall ? { sinceLastCall } : {}),
       }
 
-      write(output, JSON.stringify(entry) + "\n")
+      process.stderr.write(JSON.stringify(entry) + "\n")
       return
     }
 
@@ -89,8 +80,7 @@ const writeNodeFancy =
 
     const variablesText = formatVariables(redactedVariables, hasColor)
 
-    write(
-      output,
+    process.stderr.write(
       `${typeText} ${namespaceText}${message}` +
         (variablesText ? " " + variablesText : "") +
         (sinceLastCall ? " " + sinceLastCall : "") +

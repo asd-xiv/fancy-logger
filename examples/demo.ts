@@ -10,7 +10,6 @@ const logger = buildLogger({
   namespace: "import/users",
   level: "debug",
   format: "text",
-  output: "stdout",
   thresholds: { good: 80, meh: 200 },
   redactor: redactSensitiveVariables,
 })

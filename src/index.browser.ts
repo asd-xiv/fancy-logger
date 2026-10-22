@@ -29,7 +29,6 @@ type LoggerFactoryOptions = {
   namespace: string
   level?: FancyLevel
   format?: FancyFormat
-  output?: "stderr" | "stdout"
   thresholds?: DurationThresholds
   redactor?: (
     input: Record<PropertyKey, unknown>
@@ -53,7 +52,6 @@ const buildLogger = ({
   namespace,
   level: rawLevel,
   format: rawFormat,
-  output = "stdout",
   thresholds = DEFAULT_THRESHOLDS,
   redactor,
 }: LoggerFactoryOptions): LoggerInstance => {
@@ -67,7 +65,6 @@ const buildLogger = ({
       type,
       namespace,
       format,
-      output,
       thresholds,
       redactor,
     })
@@ -101,7 +98,6 @@ const buildLogger = ({
         input,
         namespace,
         format,
-        output,
       })
     },
   }

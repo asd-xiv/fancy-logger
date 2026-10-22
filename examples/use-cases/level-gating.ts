@@ -3,7 +3,6 @@ import { buildLogger } from "../../src/index.node.js"
 const logger = buildLogger({
   namespace: "sync",
   level: "warning",
-  output: "stdout",
 })
 
 logger.info("This entry is hidden")

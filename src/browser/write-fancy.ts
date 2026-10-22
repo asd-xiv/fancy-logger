@@ -3,6 +3,21 @@ import type { FancyFormat, FancyType } from "../const.js"
 import { hashText } from "../utils/string.js"
 import type { DurationThresholds } from "../utils/time.js"
 
+/**
+ * The console method of each entry type, so the browser filters and styles
+ * entries by their type, eg. errors in red with a stack trace
+ */
+const TYPES_TO_CONSOLE_METHOD: Record<
+  FancyType,
+  "error" | "warn" | "info" | "debug"
+> = {
+  error: "error",
+  warning: "warn",
+  info: "info",
+  success: "info",
+  debug: "debug",
+}
+
 const TYPES_STYLE: Record<FancyType, string> = {
   error: "color:#dc2626",
   warning: "color:#d97706",
@@ -45,7 +60,6 @@ type WriteBrowserFancyOptions = {
   type: FancyType
   namespace: string
   format?: FancyFormat
-  output?: "stderr" | "stdout"
   thresholds: DurationThresholds
   redactor?: (
     input: Record<PropertyKey, unknown>
@@ -68,7 +82,6 @@ const writeBrowserFancy =
     type,
     namespace,
     format,
-    output = "stdout",
     thresholds,
     redactor,
   }: WriteBrowserFancyOptions) =>
@@ -89,16 +102,10 @@ const writeBrowserFancy =
         vars: redactedVariables,
       }
 
-      if (output === "stderr") {
-        console.error(entry)
-        return
-      }
-
-      console.log(entry)
+      console[TYPES_TO_CONSOLE_METHOD[type]](entry)
       return
     }
 
-    const write = output === "stderr" ? console.error : console.log
     const text = `%c${TYPES_TO_LABEL[type]}%c %c${namespace}%c: ${message}%c ${sinceLastCall}`
     const logArguments: unknown[] = [
       text,
@@ -113,7 +120,7 @@ const writeBrowserFancy =
       logArguments.push(redactedVariables)
     }
 
-    write(...logArguments)
+    console[TYPES_TO_CONSOLE_METHOD[type]](...logArguments)
   }
 
 export { writeBrowserFancy }

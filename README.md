@@ -109,8 +109,7 @@ changes.
 ### Log in the browser
 
 Import from `/browser`. It takes the same options and has the same methods,
-without the spinner. It writes to `stdout` by default and reads no environment
-variables.
+without the spinner. It reads no environment variables.
 
 ```ts
 import { buildLogger } from "@asd14/fancy-logger/browser"
@@ -120,7 +119,9 @@ const logger = buildLogger({ namespace: "web/app" })
 logger.info("UI ready")
 ```
 
-The browser logger writes to the console and colors text entries with CSS.
+The browser logger writes each entry with the console method of its type:
+`console.error`, `console.warn`, `console.info` for `info` and `success`, or
+`console.debug`. It colors text entries with CSS.
 
 Specimen:
 [`runtime-entrypoints_browser.ts`](examples/use-cases/runtime-entrypoints_browser.ts)
@@ -139,7 +140,6 @@ the definitions in.
 | **Level**     | The option that picks which types a logger writes                                                                                |
 | **Namespace** | The name before the message of each entry                                                                                        |
 | **Variables** | The object a method takes after the message                                                                                      |
-| **Output**    | The stream a logger writes to: `stderr` or `stdout`                                                                              |
 
 ## How to
 
@@ -159,13 +159,11 @@ import { buildLogger } from "@asd14/fancy-logger/node"
 const textLogger = buildLogger({
   namespace: "sync",
   format: "text",
-  output: "stderr",
 })
 
 const jsonLogger = buildLogger({
   namespace: "sync",
   format: "json",
-  output: "stdout",
 })
 
 textLogger.info("Start sync", { batch: 1, source: "crm" })
@@ -187,8 +185,10 @@ INF sync: Start sync batch=1 source=crm 0.26ms
 }
 ```
 
-The Node logger writes each entry as one line. The example above shows it
-expanded.
+The Node logger writes each entry as one line, to `stderr`. The example above
+shows it expanded. Redirect `stderr` to keep the entries, eg.
+`node app.js 2> app.log`, or merge them with the output of the program with
+`2>&1`.
 
 > [!NOTE]  
 > The `level` field holds the [type](#vocabulary) of the entry, not the level of
@@ -340,10 +340,7 @@ The Node logger also writes no color when:
 - `format` is `json`
 - `CI` is non-empty
 - `NODE_ENV` contains `production`
-- the [output](#vocabulary) is not a terminal, eg. a pipe or a file
-
-Each Node logger checks only its own output. `node app.js 2> app.log` turns off
-color for a logger on `stderr`, the default. A logger on `stdout` keeps color.
+- `stderr` is not a terminal, eg. `node app.js 2> app.log`
 
 > [!NOTE]  
 > The browser logger ignores these variables. It always colors text entries with
@@ -360,7 +357,6 @@ buildLogger({
   namespace,
   [level],
   [format],
-  [output],
   [thresholds],
   [redactor],
 })
@@ -380,10 +376,6 @@ buildLogger({
   - Any case. With an unknown value, `buildLogger` throws
   - The browser logger passes each JSON entry to the console as an object, not
     as a string
-- `output: "stderr" | "stdout"` (default: `stderr` in Node, `stdout` in the
-  browser)
-  - The browser logger calls `console.log` for `stdout` and `console.error` for
-    `stderr`
 - `thresholds: { good: number; meh: number }` (default:
   `{ good: 100, meh: 500 }`)
   - Milliseconds that color the time at the end of each text entry, and the
@@ -449,7 +441,7 @@ logger.tadaa({
 
 - In Node text, two borders surround the lines. Each border is as wide as the
   content plus 25 columns, at most the width of the terminal, or 80 columns when
-  `stdout` is not a terminal
+  `stderr` is not a terminal
 - In browser text, one `TADAA! <namespace>: <title>` line and an object with
   `message` and `note`
 - In JSON, a `success` entry with the message `TADAA! <title>`, `message` and
@@ -496,13 +488,9 @@ logger.spinner.start(message, { [context], [total], [stopLabel] }) → task
     - `successCount`, `warningCount`, `errorCount`: the tick count per outcome
     - `elapsedMs`: the time since `start`, rounded to 2 decimals
 
-The spinner animates only when [color](#turn-off-color) is on for the output.
+The spinner animates on `stderr`, only when [color](#turn-off-color) is on.
 Otherwise `start` writes one `info` entry, `setCurrent` and `tick` write
 nothing, and `stop` writes the stop entry.
-
-> [!NOTE]  
-> `yocto-spinner` draws the animation on `stderr`, also when `output` is
-> `stdout`.
 
 ### Environment variables
 

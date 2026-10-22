@@ -8,7 +8,6 @@ const redactVariables = (input: Record<PropertyKey, unknown>) => ({
 
 const logger = buildLogger({
   namespace: "auth",
-  output: "stdout",
   redactor: redactVariables,
 })
 
