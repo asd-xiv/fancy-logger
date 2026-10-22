@@ -1,13 +1,19 @@
-import { tsConfig, devConfig, commonIgnores } from "@asd14/eslint-config/ts"
+import path from "node:path"
+import { tsConfig, devConfig, getIgnorePatterns } from "@asd14/eslint-config/ts"
 
-const SRC_FILES = ["src/**/*.ts"]
+const SRC_FILES = ["src/**/*.ts", "examples/**/*.ts"]
 const TEST_FILES = ["src/**/*.test.ts"]
 const DEV_FILES = ["eslint.config.js"]
 
 /** @type {import("eslint").Linter.Config[]} */
 export default [
-  { ignores: commonIgnores },
-  { files: SRC_FILES, ...tsConfig },
+  {
+    ignores: getIgnorePatterns(path.join(import.meta.dirname, ".gitignore")),
+  },
+  {
+    files: SRC_FILES,
+    ...tsConfig,
+  },
   {
     files: [...TEST_FILES, ...DEV_FILES],
     ...tsConfig,
@@ -16,7 +22,7 @@ export default [
       ...tsConfig.rules,
       ...devConfig.rules,
 
-      // `node:test` describe/test return promises that are handled by the test runner
+      // The `node:test` runner handles the promises that `describe` and `test` return
       "@typescript-eslint/no-floating-promises": "off",
     },
   },
