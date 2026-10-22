@@ -1,6 +1,7 @@
-import { equal, match } from "node:assert/strict"
+import { equal, match, throws } from "node:assert/strict"
 import { afterEach, beforeEach, describe, test } from "node:test"
 
+import type { FancyFormat, FancyLevel } from "./const.js"
 import { buildLogger } from "./index.node.js"
 
 let STDOUT_OUTPUT: string[] = []
@@ -278,5 +279,37 @@ describe("buildLogger.color", () => {
     logger.info("Ready", { port: 8080 })
 
     match(STDOUT_OUTPUT.join(""), COLOR_CODE)
+  })
+})
+
+describe("buildLogger.options", () => {
+  test("given [level warn, as a JS caller or LOG_LEVEL passes it] should [write warning entries]", () => {
+    const logger = buildLogger({
+      namespace: "test",
+      level: "warn" as FancyLevel,
+      output: "stdout",
+    })
+
+    logger.warn("Stale")
+    logger.info("Hidden")
+
+    const output = STDOUT_OUTPUT.join("")
+
+    match(output, /WRN test: Stale/)
+    equal(output.includes("Hidden"), false)
+  })
+
+  test("given [an unknown level] should [throw when it builds the logger]", () => {
+    throws(
+      () => buildLogger({ namespace: "test", level: "verbose" as FancyLevel }),
+      /Unknown log level "verbose"/
+    )
+  })
+
+  test("given [an unknown format] should [throw when it builds the logger]", () => {
+    throws(
+      () => buildLogger({ namespace: "test", format: "xml" as FancyFormat }),
+      /Unknown format "xml"/
+    )
   })
 })

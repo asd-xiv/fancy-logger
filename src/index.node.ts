@@ -3,6 +3,8 @@ import {
   DEFAULT_LEVEL,
   canShowColor,
   canWriteType,
+  parseFormat,
+  parseLevel,
 } from "./const.js"
 import type { FancyFormat, FancyLevel, FancyType } from "./const.js"
 import type { SpinnerInstance } from "./node/spinner.js"
@@ -67,12 +69,15 @@ type LoggerFactoryOptions = {
  */
 const buildLogger = ({
   namespace,
-  level = DEFAULT_LEVEL,
-  format = DEFAULT_FORMAT,
+  level: rawLevel,
+  format: rawFormat,
   output = "stderr",
   thresholds = DEFAULT_THRESHOLDS,
   redactor,
 }: LoggerFactoryOptions): LoggerInstance => {
+  // Check once, here: LOG_LEVEL, LOG_FORMAT and a JS caller pass any string
+  const level = parseLevel(rawLevel ?? DEFAULT_LEVEL)
+  const format = parseFormat(rawFormat ?? DEFAULT_FORMAT)
   const hasColor = canShowColor(output)
   let lastCallMs = performance.now()
 

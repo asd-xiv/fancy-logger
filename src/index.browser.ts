@@ -1,13 +1,13 @@
 import { writeBrowserFancy } from "./browser/write-fancy.js"
 import { writeBrowserTadaa } from "./browser/write-tadaa.js"
 import type { TadaaInput } from "./browser/write-tadaa.js"
-import { canWriteType } from "./const.js"
+import { canWriteType, parseFormat, parseLevel } from "./const.js"
 import type { FancyFormat, FancyLevel, FancyType } from "./const.js"
 import { DEFAULT_THRESHOLDS, formatFancyDuration } from "./utils/time.js"
 import type { DurationThresholds } from "./utils/time.js"
 
-const DEFAULT_FORMAT: FancyFormat = "text"
-const DEFAULT_LEVEL: FancyLevel = "info"
+const DEFAULT_FORMAT = "text"
+const DEFAULT_LEVEL = "info"
 
 type OutputMethod = (
   message: string,
@@ -51,12 +51,15 @@ type LoggerFactoryOptions = {
  */
 const buildLogger = ({
   namespace,
-  level = DEFAULT_LEVEL,
-  format = DEFAULT_FORMAT,
+  level: rawLevel,
+  format: rawFormat,
   output = "stdout",
   thresholds = DEFAULT_THRESHOLDS,
   redactor,
 }: LoggerFactoryOptions): LoggerInstance => {
+  // Check once, here: LOG_LEVEL, LOG_FORMAT and a JS caller pass any string
+  const level = parseLevel(rawLevel ?? DEFAULT_LEVEL)
+  const format = parseFormat(rawFormat ?? DEFAULT_FORMAT)
   let lastCallMs = performance.now()
 
   const buildOutputMethod = (type: FancyType): OutputMethod => {

@@ -29,13 +29,65 @@ const TYPES_TO_LABEL: Record<FancyType, string> = {
 const IS_NODE =
   typeof process !== "undefined" && process.versions?.node !== undefined
 
-const DEFAULT_FORMAT: FancyFormat = IS_NODE
-  ? ((process.env["LOG_FORMAT"] || "text") as FancyFormat)
+// Raw names, `buildLogger` parses them
+const DEFAULT_FORMAT: string = IS_NODE
+  ? process.env["LOG_FORMAT"] || "text"
   : "text"
 
-const DEFAULT_LEVEL: FancyLevel = IS_NODE
-  ? ((process.env["LOG_LEVEL"] || "info") as FancyLevel)
+const DEFAULT_LEVEL: string = IS_NODE
+  ? process.env["LOG_LEVEL"] || "info"
   : "info"
+
+/**
+ * Each level name and short form, as `_level_rank` in the `lib.sh` of
+ * `@asd14/posix-utils` reads them. Keep the two lists in sync
+ */
+const LEVEL_NAMES = new Map<string, FancyLevel>([
+  ["error", "error"],
+  ["err", "error"],
+  ["warning", "warning"],
+  ["warn", "warning"],
+  ["wrn", "warning"],
+  ["info", "info"],
+  ["inf", "info"],
+  ["debug", "debug"],
+  ["dbg", "debug"],
+])
+
+const isFormat = (input: string): input is FancyFormat =>
+  input === "text" || input === "json"
+
+/**
+ * Read a level name or its short form, in any case, eg. `WRN` as `warning`.
+ *
+ * @throws When the name is not a level
+ */
+const parseLevel = (input: string): FancyLevel => {
+  const level = LEVEL_NAMES.get(input.toLowerCase())
+
+  if (level === undefined) {
+    throw new Error(
+      `Unknown log level "${input}". Use error, warning, info or debug`
+    )
+  }
+
+  return level
+}
+
+/**
+ * Read a format name in any case.
+ *
+ * @throws When the name is not a format
+ */
+const parseFormat = (input: string): FancyFormat => {
+  const format = input.toLowerCase()
+
+  if (!isFormat(format)) {
+    throw new Error(`Unknown format "${input}". Use text or json`)
+  }
+
+  return format
+}
 
 /**
  * Tell if `output` can show color. Return false outside Node, or when NO_COLOR
@@ -59,5 +111,7 @@ export {
   TYPES_TO_LABEL,
   canShowColor,
   canWriteType,
+  parseFormat,
+  parseLevel,
 }
 export type { FancyType, FancyLevel, FancyFormat }

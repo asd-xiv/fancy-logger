@@ -372,8 +372,11 @@ buildLogger({
     [Hide entries by type](#hide-entries-by-type)
   - Node reads the default from [`LOG_LEVEL`](#environment-variables)
   - `tadaa` and `spinner` write at any level
+  - Any case, or a short form: `err`, `warn` or `wrn`, `inf`, `dbg`. With an
+    unknown value, `buildLogger` throws
 - `format: "text" | "json"` (default: `text`)
   - Node reads the default from [`LOG_FORMAT`](#environment-variables)
+  - Any case. With an unknown value, `buildLogger` throws
   - The browser logger passes each JSON entry to the console as an object, not
     as a string
 - `output: "stderr" | "stdout"` (default: `stderr` in Node, `stdout` in the
@@ -505,12 +508,9 @@ The browser logger reads none of them.
 - `LOG_LEVEL`
   - The default of [`level`](#buildlogger)
   - `/node` reads it once, when you import it
-  - With an unknown value, the first call to a
-    [method](#error-warn-info-success-debug) throws
 - `LOG_FORMAT`
   - The default of [`format`](#buildlogger)
   - `/node` reads it once, when you import it
-  - `json` picks JSON. Any other value picks text
 - `NO_COLOR`, `CI`, `NODE_ENV`
   - Turn off color, see [Turn off color](#turn-off-color)
   - The Node logger reads them on each `buildLogger` call
