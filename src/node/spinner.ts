@@ -1,16 +1,13 @@
-import { createRequire } from "node:module"
-
 import { fgGreen, fgRed, fgYellow } from "@asd14/node-utils/colors"
 import { round } from "@asd14/node-utils/math"
 import { spinners } from "@asd14/node-utils/terminal"
+import yoctoSpinner from "yocto-spinner"
 
 import type { FancyFormat, FancyType } from "../const.js"
 import { writeNodeFancy } from "./write-fancy.js"
 import { formatVariables } from "../utils/format-variables.js"
 import { formatFancyDuration } from "../utils/time.js"
 import type { DurationThresholds } from "../utils/time.js"
-
-const require = createRequire(import.meta.url)
 
 /** Options for {@link buildSpinner}. */
 type SpinnerFactoryOptions = {
@@ -67,41 +64,6 @@ type SpinnerHandle = {
 /** Spinner API exposed by the Node logger. */
 type SpinnerInstance = {
   start: (message: string, options?: SpinnerStartOptions) => SpinnerHandle
-}
-
-type YoctoSpinnerInstance = {
-  start: (text: string) => void
-  stop: () => { clear: () => void }
-  text: string
-}
-
-type YoctoSpinnerFactory = (options: {
-  spinner: {
-    frames: string[]
-    interval: number
-  }
-}) => YoctoSpinnerInstance
-
-const findYoctoSpinnerFactory = (): YoctoSpinnerFactory | undefined => {
-  try {
-    const imported = require("yocto-spinner") as
-      YoctoSpinnerFactory | { default?: YoctoSpinnerFactory }
-
-    if (typeof imported === "function") {
-      return imported
-    }
-
-    if (
-      typeof imported === "object" &&
-      typeof imported.default === "function"
-    ) {
-      return imported.default
-    }
-
-    return undefined
-  } catch {
-    return undefined
-  }
 }
 
 const formatOutcomeMarker = (
@@ -170,8 +132,8 @@ const findFinalType = ({ warn, error }: SpinnerCounts): FancyType => {
  * Build a spinner.
  *
  * Animate with `yocto-spinner` when `hasColor` is true, text format on an
- * output that can show color, and the package is installed. Else write one
- * plain entry at `start` and one at `stop`.
+ * output that can show color. Else write one plain entry at `start` and one at
+ * `stop`.
  * `setCurrent` and `tick` write nothing.
  */
 const buildSpinner = ({
@@ -182,10 +144,8 @@ const buildSpinner = ({
   thresholds,
   redactor,
 }: SpinnerFactoryOptions): SpinnerInstance => {
-  const buildYoctoSpinner = hasColor ? findYoctoSpinnerFactory() : undefined
-
-  const yocto = buildYoctoSpinner
-    ? buildYoctoSpinner({
+  const yocto = hasColor
+    ? yoctoSpinner({
         spinner: {
           frames: [...spinners.bouncingBar.frames],
           interval: 100,
@@ -258,7 +218,7 @@ const buildSpinner = ({
         },
         stop: ({ label, context = {} }: SpinnerStopOptions = {}) => {
           if (yocto) {
-            yocto.stop().clear()
+            yocto.stop()
           }
 
           const elapsedMs = round(performance.now() - startMs, {

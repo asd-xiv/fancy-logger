@@ -80,7 +80,6 @@ changes.
 
    ```sh
    npm install @asd14/fancy-logger
-   npm install yocto-spinner    # optional, animates the Node spinner
    ```
 
 2. **Build a logger**
@@ -202,8 +201,8 @@ Specimen:
 
 ### Hide entries by type
 
-Set `level`. The logger writes the types in the row of its level, and
-`success` at every level:
+Set `level`. The logger writes the types in the row of its level, and `success`
+at every level:
 
 | Level            | Writes                              |
 | :--------------- | :---------------------------------- |
@@ -311,8 +310,8 @@ const stats = task.stop()
 logger.info("Sync stats", stats)
 ```
 
-On a terminal with `yocto-spinner` installed, the animation updates in place.
-The entry that `stop` writes replaces it:
+On a terminal, the animation updates in place. The entry that `stop` writes
+replaces it:
 
 ```text
 WRN sync/users: Synced with warning user=user-2 reason=missing optional phone 842ms
@@ -497,9 +496,9 @@ logger.spinner.start(message, { [context], [total], [stopLabel] }) → task
     - `successCount`, `warningCount`, `errorCount`: the tick count per outcome
     - `elapsedMs`: the time since `start`, rounded to 2 decimals
 
-The spinner animates only when [color](#turn-off-color) is on for the output and
-`yocto-spinner` is installed. Otherwise `start` writes one `info` entry,
-`setCurrent` and `tick` write nothing, and `stop` writes the stop entry.
+The spinner animates only when [color](#turn-off-color) is on for the output.
+Otherwise `start` writes one `info` entry, `setCurrent` and `tick` write
+nothing, and `stop` writes the stop entry.
 
 > [!NOTE]  
 > `yocto-spinner` draws the animation on `stderr`, also when `output` is

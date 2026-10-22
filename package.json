@@ -64,15 +64,8 @@
     "coverage": "c8 --100 --exclude='src/**/*.test.ts' npm run unit-test:code"
   },
   "dependencies": {
-    "@asd14/node-utils": "^3.2.0"
-  },
-  "peerDependencies": {
-    "yocto-spinner": "^1.2.0"
-  },
-  "peerDependenciesMeta": {
-    "yocto-spinner": {
-      "optional": true
-    }
+    "@asd14/node-utils": "^3.2.0",
+    "yocto-spinner": "^1.2.2"
   },
   "devDependencies": {
     "@asd14/eslint-config": "^16.2.0",
@@ -90,8 +83,7 @@
     "prettier": "^3.9.10",
     "semantic-release": "^25.0.9",
     "tsx": "^4.23.15",
-    "typescript": "^6.0.3",
-    "yocto-spinner": "^1.2.2"
+    "typescript": "^6.0.3"
   },
   "engines": {
     "node": ">=22"
