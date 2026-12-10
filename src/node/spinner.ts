@@ -1,29 +1,35 @@
-import { fgGreen, fgRed, fgYellow } from "@asd14/node-utils/colors"
-import { round } from "@asd14/node-utils/math"
-import { spinners } from "@asd14/node-utils/terminal"
+import { filter, isEmpty, join, map, not, pipe } from "@asd14/m"
 import yoctoSpinner from "yocto-spinner"
 
-import type { FancyFormat, FancyType } from "../const.js"
-import { writeNodeFancy } from "./write-fancy.js"
-import { formatVariables } from "../utils/format-variables.js"
-import { formatFancyDuration } from "../utils/time.js"
-import type { DurationThresholds } from "../utils/time.js"
+import { formatVariables } from "./utils/format-text.js"
+import { style } from "./utils/terminal.js"
+import { roundDuration } from "../utils/duration.js"
+import type { WriteEntryFn } from "../utils/entry.js"
+import type { FancyFormat } from "../utils/format.js"
+import type { FancyType } from "../utils/level.js"
+import type { LogVariables } from "../utils/variables.js"
 
 /** Options for {@link buildSpinner}. */
 type SpinnerFactoryOptions = {
-  namespace?: string
-  format?: FancyFormat
+  /**
+   * In text, the spinner writes the context and the progress into the line of
+   * a task. In JSON, it writes them as variables, so a log platform can query
+   * them.
+   */
+  format: FancyFormat
   hasColor: boolean
   canAnimate: boolean
-  thresholds?: DurationThresholds
-  redactor?: (
-    input: Record<PropertyKey, unknown>
-  ) => Record<PropertyKey, unknown>
+  /** Turn a context into plain, redacted data, as the logger does with variables. */
+  toLogVariables: (variables: LogVariables) => LogVariables
+  writeEntry: WriteEntryFn
 }
 
 type SpinnerContext = Record<string, unknown>
 
-type SpinnerOutcome = "success" | "warn" | "error"
+/** The outcomes of a tick, in the order the progress shows their counts. */
+const OUTCOMES = ["success", "warn", "error"] as const
+
+type SpinnerOutcome = (typeof OUTCOMES)[number]
 
 type SpinnerCounts = {
   success: number
@@ -32,68 +38,114 @@ type SpinnerCounts = {
 }
 
 type SpinnerStartOptions = {
+  /**
+   * The variables of the task, on each line and on the stop entry.
+   *
+   * @default {}
+   */
   context?: SpinnerContext
+  /** The expected item count. The progress shows `[2/3]` with it, `[2]` without. */
   total?: number
+  /**
+   * The text after the message on the stop entry, eg. `Sync users…done`.
+   *
+   * @default "done"
+   */
   stopLabel?: string
 }
 
 type SpinnerStopOptions = {
+  /**
+   * The text after the message on the stop entry.
+   *
+   * @default `stopLabel`, else "done"
+   */
   label?: string
+  /**
+   * Variables added to the `start` context on the stop entry.
+   *
+   * @default {}
+   */
   context?: SpinnerContext
 }
 
 type SpinnerStopStats = {
+  /** The tick count. */
   processedCount: number
+  /** The `total` of `start`. */
   expectedTotalCount?: number
+  /** The count of `success` ticks. */
   successCount: number
-  warningCount: number
+  /** The count of `warn` ticks. */
+  warnCount: number
+  /** The count of `error` ticks. */
   errorCount: number
   /** Time from `start` to `stop`, rounded to 2 decimals. */
   elapsedMs: number
 }
 
-const ELAPSED_MS_DECIMALS = 2
-
 /** The task that `spinner.start` returns. */
-type SpinnerHandle = {
+type SpinnerTask = {
+  /**
+   * Set the context of the current item. The animated line shows the `start`
+   * context, then this one. Each call replaces the previous context. The stop
+   * entry does not show it. A plain task, or a task after `stop`, ignores the
+   * call.
+   */
   setCurrent: (context?: SpinnerContext) => void
-  tick: (type?: SpinnerOutcome) => void
+  /** Count one item. */
+  tick: (outcome?: SpinnerOutcome) => void
+  /** Write the stop entry, and return the stats of the task. */
   stop: (options?: SpinnerStopOptions) => SpinnerStopStats
 }
 
-/** Spinner API exposed by the Node logger. */
+/** Track a task that processes many items in the Node logger. */
 type SpinnerInstance = {
-  start: (message: string, options?: SpinnerStartOptions) => SpinnerHandle
+  /** Start a task. */
+  start: (message: string, options?: SpinnerStartOptions) => SpinnerTask
 }
 
-const formatOutcomeMarker = (
-  outcome: SpinnerOutcome,
-  count: number,
-  options: { hasColor: boolean }
-): string => {
-  const marker =
-    outcome === "success"
-      ? `✔${count}`
-      : outcome === "warn"
-        ? `⚠${count}`
-        : `✘${count}`
-
-  if (!options.hasColor) {
-    return marker
-  }
-
-  return outcome === "success"
-    ? fgGreen(marker)
-    : outcome === "warn"
-      ? fgYellow(marker)
-      : fgRed(marker)
+/** The icon before the count of each outcome, eg. `✔1`. */
+const OUTCOMES_TO_ICON: Record<SpinnerOutcome, string> = {
+  success: "✔",
+  warn: "⚠",
+  error: "✘",
 }
+
+/** The color of each outcome count. */
+const OUTCOMES_TO_COLOR_FN: Record<SpinnerOutcome, (text: string) => string> = {
+  success: style("green"),
+  warn: style("yellow"),
+  error: style("red"),
+}
+
+/**
+ * The frames of the animation, from the `bouncingBar` spinner of
+ * [cli-spinners](https://github.com/sindresorhus/cli-spinners) (MIT).
+ */
+const BOUNCING_BAR_FRAMES = [
+  "[    ]",
+  "[=   ]",
+  "[==  ]",
+  "[=== ]",
+  "[ ===]",
+  "[  ==]",
+  "[   =]",
+  "[    ]",
+  "[   =]",
+  "[  ==]",
+  "[ ===]",
+  "[====]",
+  "[=== ]",
+  "[==  ]",
+  "[=   ]",
+]
 
 const formatProgress = (
   current: number,
   total: number | undefined,
   counts: SpinnerCounts,
-  options: { hasColor: boolean }
+  { hasColor }: { hasColor: boolean }
 ): string => {
   const progress = total === undefined ? `${current}` : `${current}/${total}`
   const hasIssues = counts.warn > 0 || counts.error > 0
@@ -102,38 +154,48 @@ const formatProgress = (
     return `[${progress}]`
   }
 
-  const markers: string[] = []
-  if (counts.success > 0) {
-    markers.push(formatOutcomeMarker("success", counts.success, options))
-  }
-  if (counts.warn > 0) {
-    markers.push(formatOutcomeMarker("warn", counts.warn, options))
-  }
-  if (counts.error > 0) {
-    markers.push(formatOutcomeMarker("error", counts.error, options))
-  }
+  const markers = pipe(
+    filter((outcome: SpinnerOutcome) => counts[outcome] > 0),
+    map(outcome => {
+      const marker = `${OUTCOMES_TO_ICON[outcome]}${counts[outcome]}`
+      return hasColor ? OUTCOMES_TO_COLOR_FN[outcome](marker) : marker
+    }),
+    join(" ")
+  )(OUTCOMES)
 
-  return `[${progress}: ${markers.join(" ")}]`
+  return `[${progress}: ${markers}]`
 }
 
-const findFinalType = ({ warn, error }: SpinnerCounts): FancyType => {
+/** Turn the counters of a task into the stats that `stop` returns. */
+const toTaskStats = (
+  current: number,
+  total: number | undefined,
+  counts: SpinnerCounts
+): Omit<SpinnerStopStats, "elapsedMs"> => ({
+  processedCount: current,
+  expectedTotalCount: total,
+  successCount: counts.success,
+  warnCount: counts.warn,
+  errorCount: counts.error,
+})
+
+const toStopType = ({ warn, error }: SpinnerCounts): FancyType => {
   if (error > 0) {
     return "error"
   }
 
   if (warn > 0) {
-    return "warning"
+    return "warn"
   }
 
   return "success"
 }
 
 /**
- * The running task, one per process across all loggers. Two animations on one
- * terminal repaint the same line.
+ * The active task, one per process across all loggers. Two animations would
+ * repaint the same terminal line.
  */
-let activeTask: object | undefined
-let activeTaskMessage = ""
+let activeTask: { message: string } | undefined
 let hasWarnedOverlap = false
 
 /**
@@ -141,59 +203,54 @@ let hasWarnedOverlap = false
  * Node writes the warning, not the logger. The app can catch it with
  * `process.on("warning")` or silence it with `--no-warnings`.
  */
-const warnOverlap = (message: string): void => {
+const warnOverlap = (message: string, activeMessage: string): void => {
   if (hasWarnedOverlap) {
     return
   }
 
   hasWarnedOverlap = true
   process.emitWarning(
-    `Task "${message}" started while task "${activeTaskMessage}" runs. The new task writes plain entries`,
+    `Task "${message}" started while task "${activeMessage}" runs. The new task writes plain entries`,
     { code: "FANCY_LOGGER_SPINNER_OVERLAP" }
   )
 }
 
 /**
- * Build a spinner.
+ * Build a spinner. It writes its entries with `writeEntry`.
  *
- * A task that starts when no task runs takes the running slot. It animates
- * with `yocto-spinner` when `canAnimate` is true. A task that starts while
- * another runs writes plain entries. The first such task in the process emits
- * a warning. A plain task writes one entry at `start` and one at `stop`. Its
- * `setCurrent` and `tick` only count.
+ * A task that starts when no task runs becomes the active task. It animates
+ * with `yocto-spinner` when `canAnimate` is true. A task writes plain entries
+ * when another task runs, or when `canAnimate` is false. The first task that
+ * starts while another runs emits a warning. A plain task writes one entry at
+ * `start` and one at `stop`, ignores `setCurrent`, and its `tick` only counts.
  */
 const buildSpinner = ({
-  namespace,
   format,
   hasColor,
   canAnimate,
-  thresholds,
-  redactor,
+  toLogVariables,
+  writeEntry,
 }: SpinnerFactoryOptions): SpinnerInstance => {
-  const sanitizeContext = (input: SpinnerContext): SpinnerContext =>
-    redactor ? redactor(input) : input
-
   return {
     start: (
       message,
       { context: startContext = {}, total, stopLabel }: SpinnerStartOptions = {}
     ) => {
       const startMs = performance.now()
-      const task = {}
+      const task = { message }
       let stopStats: SpinnerStopStats | undefined
 
       if (activeTask === undefined) {
         activeTask = task
-        activeTaskMessage = message
       } else {
-        warnOverlap(message)
+        warnOverlap(message, activeTask.message)
       }
 
       const yocto =
         activeTask === task && canAnimate
           ? yoctoSpinner({
               spinner: {
-                frames: [...spinners.bouncingBar.frames],
+                frames: BOUNCING_BAR_FRAMES,
                 interval: 100,
               },
             })
@@ -205,30 +262,40 @@ const buildSpinner = ({
         error: 0,
       }
 
-      const baseContext = sanitizeContext(startContext)
-      let currentContext: SpinnerContext = {}
-
-      const spinnerText = () => {
-        const contextText = formatVariables(
-          { ...baseContext, ...currentContext },
-          hasColor
-        )
+      /** Format the line of the task: the prefix, the context, the progress. */
+      const formatTaskLine = (prefix: string, context: SpinnerContext) => {
+        const contextText = formatVariables(context, { hasColor })
         const progressText = formatProgress(current, total, counts, {
           hasColor,
         })
 
-        return `${message}${contextText.length === 0 ? "" : ` ${contextText}`} ${progressText}`
+        return pipe(
+          filter(not<string>(isEmpty)),
+          join(" ")
+        )([prefix, contextText, progressText])
       }
 
+      /** Turn a prefix and a context into the message and variables of an entry. */
+      const toTaskEntry = (prefix: string, context: SpinnerContext) =>
+        format === "json"
+          ? {
+              message: prefix,
+              variables: { ...context, ...toTaskStats(current, total, counts) },
+            }
+          : {
+              message: formatTaskLine(prefix, toLogVariables(context)),
+              variables: {},
+            }
+
+      // The context the animated line shows. `start` converts it, then each
+      // `setCurrent`
+      let lineContext: SpinnerContext = {}
+
       if (yocto) {
-        yocto.start(spinnerText())
+        lineContext = toLogVariables(startContext)
+        yocto.start(formatTaskLine(message, lineContext))
       } else {
-        writeNodeFancy({
-          type: "info",
-          namespace,
-          format,
-          hasColor,
-        })(spinnerText())
+        writeEntry({ type: "info", ...toTaskEntry(message, startContext) })
       }
 
       return {
@@ -237,27 +304,26 @@ const buildSpinner = ({
             return
           }
 
-          currentContext = sanitizeContext(context)
-
           if (!yocto) {
             return
           }
 
-          yocto.text = spinnerText()
+          lineContext = toLogVariables({ ...startContext, ...context })
+          yocto.text = formatTaskLine(message, lineContext)
         },
-        tick: (type: SpinnerOutcome = "success") => {
+        tick: (outcome: SpinnerOutcome = "success") => {
           if (stopStats) {
             return
           }
 
           current++
-          counts[type]++
+          counts[outcome]++
 
           if (!yocto) {
             return
           }
 
-          yocto.text = spinnerText()
+          yocto.text = formatTaskLine(message, lineContext)
         },
         stop: ({ label, context = {} }: SpinnerStopOptions = {}) => {
           if (stopStats) {
@@ -272,44 +338,19 @@ const buildSpinner = ({
             activeTask = undefined
           }
 
-          const elapsedMs = round(performance.now() - startMs, {
-            decimals: ELAPSED_MS_DECIMALS,
-          })
-          const elapsed = formatFancyDuration(elapsedMs, {
-            hasColor,
-            thresholds,
-            decimals: ELAPSED_MS_DECIMALS,
-          })
-          const finalType = findFinalType(counts)
-          const finalLabel = label ?? stopLabel ?? "done"
-          const stopContext = sanitizeContext(context)
-          const contextText = formatVariables(
-            { ...baseContext, ...stopContext },
-            hasColor
-          )
-          const progressText = formatProgress(current, total, counts, {
-            hasColor,
+          const elapsedMs = roundDuration(performance.now() - startMs)
+          const resolvedLabel = label ?? stopLabel ?? "done"
+
+          writeEntry({
+            type: toStopType(counts),
+            ...toTaskEntry(`${message}…${resolvedLabel}`, {
+              ...startContext,
+              ...context,
+            }),
+            sinceSpinnerStartMs: elapsedMs,
           })
 
-          writeNodeFancy({
-            type: finalType,
-            namespace,
-            format,
-            hasColor,
-          })(
-            `${message}…${finalLabel}${contextText.length === 0 ? "" : ` ${contextText}`} ${progressText}`,
-            {},
-            { sinceLastCall: elapsed }
-          )
-
-          stopStats = {
-            processedCount: current,
-            expectedTotalCount: total,
-            successCount: counts.success,
-            warningCount: counts.warn,
-            errorCount: counts.error,
-            elapsedMs,
-          }
+          stopStats = { ...toTaskStats(current, total, counts), elapsedMs }
 
           return stopStats
         },
@@ -319,12 +360,4 @@ const buildSpinner = ({
 }
 
 export { buildSpinner }
-export type {
-  SpinnerInstance,
-  SpinnerHandle,
-  SpinnerFactoryOptions,
-  SpinnerStartOptions,
-  SpinnerStopOptions,
-  SpinnerStopStats,
-  SpinnerOutcome,
-}
+export type { SpinnerInstance }

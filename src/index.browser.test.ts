@@ -20,17 +20,6 @@ const originalConsole = {
   info: console.info,
   debug: console.debug,
 }
-const originalPerformanceNow = performance.now.bind(performance)
-
-const setNowSequence = (values: number[]): void => {
-  let index = 0
-
-  performance.now = () => {
-    const value = values[index] ?? values.at(-1)
-    index++
-    return value ?? 0
-  }
-}
 
 /** Count the calls per console method, in the order of `CONSOLE_METHODS`. */
 const countCalls = (): number[] =>
@@ -50,10 +39,9 @@ afterEach(() => {
   for (const method of CONSOLE_METHODS) {
     console[method] = originalConsole[method]
   }
-  performance.now = originalPerformanceNow
 })
 
-describe("buildLogger.browser", () => {
+describe("index.browser :: buildLogger :: valid", () => {
   test("given [text format] should [write a styled header and the variables as an object]", () => {
     const logger = buildLogger({
       namespace: "web/app",
@@ -78,35 +66,53 @@ describe("buildLogger.browser", () => {
     equal((variables as { route: string }).route, "/home")
   })
 
-  test("given [JSON format] should [write the entry as an object with a top-level sinceLastCall]", () => {
+  test("given [defaultVariables] should [pass them in the variables object, before the call's variables]", () => {
     const logger = buildLogger({
       namespace: "web/app",
-      level: "debug",
-      format: "json",
+      format: "text",
+      defaultVariables: { conversationId: "c_42" },
     })
 
     logger.info("Loaded", { route: "/home" })
 
-    const [firstCall] = CONSOLE_CALLS.info
-    if (firstCall === undefined) {
-      throw new Error("Missing console.info call")
-    }
+    deepEqual(CONSOLE_CALLS.info[0]?.at(-1), {
+      conversationId: "c_42",
+      route: "/home",
+    })
+  })
 
-    const [entry] = firstCall as [
-      {
-        level: string
-        namespace: string
-        message: string
-        sinceLastCall: string
-        vars: { route: string }
-      },
-    ]
+  test("given [a redactor] should [redact the call and the default variables]", () => {
+    const logger = buildLogger({
+      namespace: "web/app",
+      format: "text",
+      defaultVariables: { app: "crm", apiKey: "k_1" },
+      redactor: (value, path) =>
+        path.at(-1) === "apiKey" || path.at(-1) === "token"
+          ? "[REDACTED]"
+          : value,
+    })
 
-    equal(entry.level, "info")
-    equal(entry.namespace, "web/app")
-    equal(entry.message, "Loaded")
-    equal(entry.vars.route, "/home")
-    match(entry.sinceLastCall, /ms|s|m/)
+    logger.info("Loaded", { token: "t_1" })
+
+    deepEqual(CONSOLE_CALLS.info[0]?.at(-1), {
+      app: "crm",
+      apiKey: "[REDACTED]",
+      token: "[REDACTED]",
+    })
+  })
+
+  test("given [a custom toJsonEntry] should [pass its object to the console]", () => {
+    const logger = buildLogger({
+      namespace: "web/app",
+      format: "json",
+      toJsonEntry: ({ type, message }) => ({ severity: type, message }),
+    })
+
+    logger.warn("Slow route")
+
+    deepEqual(CONSOLE_CALLS.warn, [
+      [{ severity: "warn", message: "Slow route" }],
+    ])
   })
 
   test("given [each method] should [write with the console method of its type]", () => {
@@ -121,38 +127,23 @@ describe("buildLogger.browser", () => {
     // error, warn, info (info and success), debug
     deepEqual(countCalls(), [1, 1, 2, 1])
   })
+})
 
-  test("given [a debug call at info level] should [measure sinceLastCall from the previous written entry]", () => {
-    setNowSequence([0, 100, 400])
+describe("index.browser :: buildLogger :: edge", () => {
+  test("given [text format and no variables] should [write only the header and its styles]", () => {
+    const logger = buildLogger({ namespace: "web/app", format: "text" })
 
-    const logger = buildLogger({
-      namespace: "web/app",
-      level: "info",
-      format: "text",
-    })
-
-    logger.debug("Hidden debug")
-    logger.info("Visible info")
-
-    deepEqual(countCalls(), [0, 0, 1, 0])
+    logger.info("Loaded")
 
     const [firstCall] = CONSOLE_CALLS.info
-    if (firstCall === undefined) {
-      throw new Error("Missing console.info call")
-    }
 
-    const [header] = firstCall
-    if (typeof header !== "string") {
-      throw new TypeError("Missing header")
-    }
-
-    match(header, /Visible info%c 100ms$/)
+    equal(firstCall?.length, 6)
   })
 
-  test("given [warning level] should [write the tadaa banner with console.info]", () => {
+  test("given [warn level] should [write the tadaa banner with console.info]", () => {
     const logger = buildLogger({
       namespace: "web/app",
-      level: "warning",
+      level: "warn",
       format: "text",
     })
 

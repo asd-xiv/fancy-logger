@@ -1,136 +1,200 @@
+import { buildSpinner } from "./node/spinner.js"
+import type { SpinnerInstance } from "./node/spinner.js"
+import { formatTadaaText } from "./node/tadaa.js"
 import {
-  DEFAULT_FORMAT,
-  DEFAULT_LEVEL,
+  readDefaultFormat,
+  readDefaultLevel,
+} from "./node/utils/environment.js"
+import { formatTextEntry } from "./node/utils/format-text.js"
+import {
   canShowAnimation,
   canShowColor,
-  canWriteType,
-  parseFormat,
-  parseLevel,
-} from "./const.js"
-import type { FancyFormat, FancyLevel, FancyType } from "./const.js"
-import type { SpinnerInstance } from "./node/spinner.js"
-import { buildSpinner } from "./node/spinner.js"
-import { writeNodeFancy } from "./node/write-fancy.js"
-import type { TadaaInput } from "./node/write-tadaa.js"
-import { writeNodeTadaa } from "./node/write-tadaa.js"
-import { DEFAULT_THRESHOLDS, formatFancyDuration } from "./utils/time.js"
-import type { DurationThresholds } from "./utils/time.js"
+  canShowUnicode,
+} from "./node/utils/terminal.js"
+import { toLogValue } from "./node/utils/to-log-value.js"
+import type { LogValueLimits } from "./node/utils/to-log-value.js"
+import { DEFAULT_THRESHOLDS } from "./utils/duration.js"
+import type { DurationThresholds } from "./utils/duration.js"
+import {
+  toJsonEntry as toDefaultJsonEntry,
+  toTadaaEntry,
+} from "./utils/entry.js"
+import type { FancyLogEntry, TadaaInput, WriteEntryFn } from "./utils/entry.js"
+import { parseFormat } from "./utils/format.js"
+import type { FancyFormat } from "./utils/format.js"
+import { parseLevel } from "./utils/level.js"
+import type { FancyLevel } from "./utils/level.js"
+import { buildLogMethods } from "./utils/log-methods.js"
+import type { LogMethods } from "./utils/log-methods.js"
+import type { LogVariables, Redactor } from "./utils/variables.js"
 
-type OutputMethod = (
-  message: string,
-  variables?: Record<string, unknown>
-) => void
-
-/** Logger API exposed by the Node entrypoint. */
-type LoggerInstance = {
-  error: OutputMethod
-  warn: OutputMethod
-  info: OutputMethod
-  success: OutputMethod
-  debug: OutputMethod
+/** The logger that `buildLogger` returns in Node. */
+type LoggerInstance = LogMethods & {
+  /**
+   * Write a banner, eg. when a long job finishes. In JSON, write one `success`
+   * entry.
+   */
   tadaa: (input: TadaaInput) => void
   spinner: SpinnerInstance
 }
 
-/** Options for `buildLogger` in Node runtimes. */
-type LoggerFactoryOptions = {
+/**
+ * Options for `buildLogger` in Node runtimes. The limits cut the variables of
+ * each entry, so one entry stays short in a terminal and small in a log
+ * platform.
+ */
+type LoggerFactoryOptions = LogValueLimits & {
+  /** The name before the message of each entry, eg. `"jobs/import"`. */
   namespace: string
+  /**
+   * The least severe entries to write, eg. `warn` writes `error` and `warn`
+   * entries. The logger writes `success` entries, the `tadaa` banner and the
+   * spinner at every level.
+   *
+   * @default LOG_LEVEL, else "info"
+   */
   level?: FancyLevel
+  /**
+   * Write each entry as text for people, or as JSON for log pipelines.
+   *
+   * @default LOG_FORMAT, else "text"
+   */
   format?: FancyFormat
+  /**
+   * The times, in milliseconds, that grade a duration, and so pick its color.
+   *
+   * @default { good: 100, meh: 500 }
+   */
   thresholds?: DurationThresholds
-  redactor?: (
-    input: Record<PropertyKey, unknown>
-  ) => Record<PropertyKey, unknown>
+  /**
+   * Variables every entry of the logger contains. A call's variable of the
+   * same name wins.
+   *
+   * @default {}
+   */
+  defaultVariables?: LogVariables
+  /** Hide secrets in the variables of each entry, before the logger writes them. */
+  redactor?: Redactor
+  /**
+   * Turn an entry into the object its JSON line contains, in place of the
+   * default: `@timestamp`, `level`, `message`, `namespace`, `type` and `vars`.
+   * The logger calls it only in the JSON format.
+   */
+  toJsonEntry?: (entry: FancyLogEntry) => Record<string, unknown>
 }
 
+/** Keep a string, and turn any other value into an empty string. */
+const toText = (value: unknown): string =>
+  typeof value === "string" ? value : ""
+
 /**
- * Build a Node logger with text or JSON format, a `tadaa` banner, and a
- * spinner.
+ * Build a logger that writes each entry to stderr: colored text people can
+ * read, or JSON that log pipelines can parse. It also writes a `tadaa` banner,
+ * and a spinner for a long task.
  *
- * Each entry that passes the `level` guard carries `sinceLastCall`, the time
- * since the previous written entry.
- * `spinner.stop()` returns numeric task stats.
+ * @throws {RangeError} When `maxDepth`, `maxItems`, `maxStringLength` or
+ *   `maxValues` is not an integer of 1 or more
+ * @throws {Error} When `level`, `format`, LOG_LEVEL or LOG_FORMAT is unknown
  *
  * @example
  * import { buildLogger } from "@asd14/fancy-logger/node"
  *
- * const logger = buildLogger({ namespace: "api", level: "info" })
- * logger.info("Request received", { path: "/users" })
+ * const logger = buildLogger({ namespace: "jobs/import" })
  *
- * const task = logger.spinner.start("Sync users", {
- *   context: { page: 1 },
- *   total: 3,
- *   stopLabel: "Sync complete",
- * })
- * task.setCurrent({ page: 2 })
- * task.tick()
- * const stats = task.stop()
- * logger.info("Sync stats", stats)
+ * logger.info("Worker ready")
  */
 const buildLogger = ({
   namespace,
   level: rawLevel,
   format: rawFormat,
   thresholds = DEFAULT_THRESHOLDS,
+  defaultVariables = {},
   redactor,
+  toJsonEntry = toDefaultJsonEntry,
+  maxDepth,
+  maxItems,
+  maxStringLength,
+  maxValues,
 }: LoggerFactoryOptions): LoggerInstance => {
-  // Check once, here: LOG_LEVEL, LOG_FORMAT and a JS caller pass any string
-  const level = parseLevel(rawLevel ?? DEFAULT_LEVEL)
-  const format = parseFormat(rawFormat ?? DEFAULT_FORMAT)
-  // JSON entries carry no color codes, and no animation frames mix with them
+  // Parse once, here. LOG_LEVEL and LOG_FORMAT can contain any string, and a JS
+  // caller can pass one
+  const level = parseLevel(rawLevel ?? readDefaultLevel())
+  const format = parseFormat(rawFormat ?? readDefaultFormat())
+  // JSON entries contain no color codes. In JSON, the spinner writes plain
+  // entries, not animation frames
   const hasColor = format === "text" && canShowColor()
   const canAnimate = format === "text" && canShowAnimation()
-  let lastCallMs = performance.now()
+  const hasUnicode = canShowUnicode()
+  const limits = { maxDepth, maxItems, maxStringLength, maxValues }
 
-  const buildTypedWrite = (type: FancyType): OutputMethod => {
-    const write = writeNodeFancy({
-      type,
-      namespace,
-      format,
-      redactor,
-      hasColor,
-    })
-
-    return (message, variables = {}) => {
-      if (!canWriteType(level, type)) {
-        return
-      }
-
-      const nowMs = performance.now()
-      const sinceLastCall = formatFancyDuration(nowMs - lastCallMs, {
-        hasColor,
-        thresholds,
-      })
-
-      lastCallMs = nowMs
-      write(message, variables, { sinceLastCall })
+  // A limit under 1 would cut every array, object or string down to a marker
+  for (const [name, limit] of Object.entries(limits)) {
+    if (limit !== undefined && !(Number.isInteger(limit) && limit >= 1)) {
+      throw new RangeError(
+        `Bad ${name} ${String(limit)} (${typeof limit}). Use an integer of 1 or more`
+      )
     }
   }
 
-  return {
-    error: buildTypedWrite("error"),
-    warn: buildTypedWrite("warning"),
-    info: buildTypedWrite("info"),
-    success: buildTypedWrite("success"),
-    debug: buildTypedWrite("debug"),
-    tadaa: input => {
-      writeNodeTadaa({
-        input,
+  const toLogVariables = (variables: LogVariables) =>
+    toLogValue(variables, { redactor, ...limits })
+
+  const writeLine = (line: string): void => {
+    process.stderr.write(`${line}\n`)
+  }
+
+  // Pick the format once, for the entries here and the `tadaa` banner below
+  const formatEntry =
+    format === "json"
+      ? (entry: FancyLogEntry) => JSON.stringify(toJsonEntry(entry))
+      : (entry: FancyLogEntry) =>
+          formatTextEntry(entry, { hasColor, thresholds })
+
+  // Every entry passes here: the log methods, the spinner and the JSON tadaa
+  const writeEntry: WriteEntryFn = entry => {
+    writeLine(
+      formatEntry({
+        ...entry,
         namespace,
-        format,
-        hasColor,
+        variables: toLogVariables({ ...defaultVariables, ...entry.variables }),
       })
-    },
+    )
+  }
+
+  const writeTadaa =
+    format === "json"
+      ? (input: TadaaInput) => {
+          writeEntry(toTadaaEntry(input))
+        }
+      : ({ title, message, note }: TadaaInput) => {
+          // The redactor and the limits see the message and the note, as they
+          // see variables. They skip the title, as they skip an entry's message
+          const variables = toLogVariables({ message, note })
+
+          process.stderr.write(
+            formatTadaaText(
+              {
+                title,
+                message: toText(variables["message"]),
+                note: toText(variables["note"]),
+              },
+              { hasColor, hasUnicode, columns: process.stderr.columns || 80 }
+            )
+          )
+        }
+
+  return {
+    ...buildLogMethods({ level, writeEntry }),
+    tadaa: writeTadaa,
     spinner: buildSpinner({
-      namespace,
       format,
       hasColor,
       canAnimate,
-      thresholds,
-      redactor,
+      toLogVariables,
+      writeEntry,
     }),
   }
 }
 
 export { buildLogger }
-export type { LoggerInstance, LoggerFactoryOptions }
+export type { FancyLogEntry, LoggerInstance, LoggerFactoryOptions, Redactor }

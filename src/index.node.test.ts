@@ -1,24 +1,47 @@
-import { equal, match, throws } from "node:assert/strict"
+import { deepEqual, doesNotMatch, equal, match } from "node:assert/strict"
 import { afterEach, beforeEach, describe, test } from "node:test"
 
-import type { FancyFormat, FancyLevel } from "./const.js"
-import { canShowAnimation, canShowColor } from "./const.js"
 import { buildLogger } from "./index.node.js"
 
 let STDERR_OUTPUT: string[] = []
 
+const COLOR_CODE = /\u001B\[/
 const originalStderrWrite = process.stderr.write.bind(process.stderr)
-const originalPerformanceNow = performance.now.bind(performance)
+const IS_ORIGINAL_TTY = process.stderr.isTTY
+const originalEnvironment = { ...process.env }
 
-const setNowSequence = (values: number[]): void => {
-  let index = 0
-
-  performance.now = () => {
-    const value = values[index] ?? values.at(-1)
-    index++
-    return value ?? 0
+/**
+ * Set the inputs `canShowColor` and `canShowAnimation` read: `isTTY` of stderr
+ * and NO_COLOR. Drop CI and NODE_ENV, and set TERM to a value that is not
+ * `dumb`, so the tests give the same result in CI and on a local machine.
+ */
+const setTerminal = ({
+  isTTY,
+  noColor,
+}: {
+  isTTY: boolean | undefined
+  noColor?: string
+}): void => {
+  // Node sets no `isTTY` on a stream that is not a terminal, so `undefined` is
+  // the real value there
+  Object.defineProperty(process.stderr, "isTTY", {
+    value: isTTY,
+    configurable: true,
+  })
+  delete process.env["CI"]
+  delete process.env["NODE_ENV"]
+  delete process.env["NO_COLOR"]
+  process.env["TERM"] = "xterm-256color"
+  if (noColor !== undefined) {
+    process.env["NO_COLOR"] = noColor
   }
 }
+
+/** Parse each JSON line the logger wrote, and return its `vars`. */
+const readVariables = (): Record<string, unknown>[] =>
+  STDERR_OUTPUT.map(
+    line => (JSON.parse(line) as { vars: Record<string, unknown> }).vars
+  )
 
 beforeEach(() => {
   STDERR_OUTPUT = []
@@ -36,11 +59,15 @@ beforeEach(() => {
 
 afterEach(() => {
   process.stderr.write = originalStderrWrite
-  performance.now = originalPerformanceNow
+  Object.defineProperty(process.stderr, "isTTY", {
+    value: IS_ORIGINAL_TTY,
+    configurable: true,
+  })
+  process.env = { ...originalEnvironment }
 })
 
-describe("buildLogger.sinceLastCall", () => {
-  test("given [text format] should [end each entry with sinceLastCall]", () => {
+describe("index.node :: buildLogger :: valid", () => {
+  test("given [text format] should [end each entry with the time since the previous entry]", () => {
     const logger = buildLogger({
       namespace: "test",
       level: "debug",
@@ -58,60 +85,46 @@ describe("buildLogger.sinceLastCall", () => {
     equal(output.includes("sinceLastCall="), false)
   })
 
-  test("given [JSON format] should [add sinceLastCall as a top-level key]", () => {
+  test("given [a custom toJsonEntry] should [write its object for each entry, after the redactor]", () => {
     const logger = buildLogger({
-      namespace: "test",
-      level: "debug",
+      namespace: "sync",
       format: "json",
+      redactor: (value, path) =>
+        path.at(-1) === "token" ? "[REDACTED]" : value,
+      toJsonEntry: ({ type, message, variables }) => ({
+        severity: type.toUpperCase(),
+        message,
+        labels: variables,
+      }),
     })
 
-    logger.debug("First call", { step: 1 })
+    logger.warn("Stale", { token: "secret" })
+    logger.tadaa({ title: "Done" })
 
-    const [firstLog] = STDERR_OUTPUT
-    if (firstLog === undefined) {
-      throw new Error("Missing entry")
-    }
-
-    const entry = JSON.parse(firstLog) as {
-      vars: {
-        step: number
-        sinceLastCall?: string
-      }
-      sinceLastCall: string
-    }
-
-    equal(entry.vars.step, 1)
-    equal(entry.vars.sinceLastCall, undefined)
-    match(entry.sinceLastCall, /ms|s|m/)
-    equal(entry.sinceLastCall.includes("("), false)
+    deepEqual(
+      STDERR_OUTPUT.map(line => JSON.parse(line) as unknown),
+      [
+        {
+          severity: "WARN",
+          message: "Stale",
+          labels: { token: "[REDACTED]" },
+        },
+        {
+          severity: "SUCCESS",
+          message: "TADAA! Done",
+          labels: { message: "", note: "" },
+        },
+      ]
+    )
   })
 
-  test("given [a debug call at info level] should [measure sinceLastCall from the previous written entry]", () => {
-    setNowSequence([0, 100, 400])
-
-    const logger = buildLogger({
-      namespace: "test",
-      level: "info",
-      format: "text",
-    })
-
-    logger.debug("Hidden debug")
-    logger.info("Visible info")
-
-    const output = STDERR_OUTPUT.join("")
-
-    equal(output.includes("Hidden debug"), false)
-    match(output, /INF test: Visible info .*100ms/)
-  })
-})
-
-describe("buildLogger.redactor", () => {
   test("given [a redactor] should [redact the variables of a debug entry]", () => {
     const logger = buildLogger({
       namespace: "test",
       level: "debug",
       format: "json",
-      redactor: input => ({ ...input, token: "[REDACTED]" }),
+      redactor: (value, path) =>
+        path.at(-1) === "token" ? "[REDACTED]" : value,
     })
 
     logger.debug("Debug entry", { token: "secret" })
@@ -127,13 +140,92 @@ describe("buildLogger.redactor", () => {
 
     equal(entry.vars.token, "[REDACTED]")
   })
-})
 
-describe("buildLogger.tadaa", () => {
-  test("given [a logger] should [have a tadaa method]", () => {
-    const logger = buildLogger({ namespace: "test" })
+  test("given [an Error and a Map variable] should [pass the redactor the Error and the Map as they are, then each key of the plain objects they become]", () => {
+    const kinds: Record<string, string> = {}
+    const logger = buildLogger({
+      namespace: "test",
+      format: "json",
+      redactor: (value, path) => {
+        if (path.length === 1 && typeof path[0] === "string") {
+          kinds[path[0]] =
+            value instanceof Error
+              ? "Error"
+              : value instanceof Map
+                ? "Map"
+                : typeof value
+        }
 
-    equal(typeof logger.tadaa, "function")
+        return path.at(-1) === "password" ? "[REDACTED]" : value
+      },
+    })
+
+    logger.error("Login failed", {
+      error: new Error("Bad token"),
+      session: new Map([["password", "hunter2"]]),
+    })
+
+    const [firstLog] = STDERR_OUTPUT
+    if (firstLog === undefined) {
+      throw new Error("Missing entry")
+    }
+
+    const entry = JSON.parse(firstLog) as {
+      vars: { session: { password: string } }
+    }
+
+    deepEqual(kinds, { error: "Error", session: "Map" })
+    equal(entry.vars.session.password, "[REDACTED]")
+  })
+
+  test("given [defaultVariables] should [add them to the vars of each entry, before the call's variables]", () => {
+    const logger = buildLogger({
+      namespace: "test",
+      format: "json",
+      defaultVariables: { conversationId: "c_42" },
+    })
+
+    logger.info("Turn started", { turnId: "t_7" })
+    logger.warn("Slow turn")
+
+    deepEqual(readVariables(), [
+      { conversationId: "c_42", turnId: "t_7" },
+      { conversationId: "c_42" },
+    ])
+  })
+
+  test("given [a redactor] should [redact the default variables too]", () => {
+    const logger = buildLogger({
+      namespace: "test",
+      format: "json",
+      defaultVariables: { token: "secret" },
+      redactor: (value, path) =>
+        path.at(-1) === "token" ? "[REDACTED]" : value,
+    })
+
+    logger.info("Login")
+    logger.tadaa({ title: "Ready" })
+    logger.spinner.start("Sync users").stop()
+
+    for (const variables of readVariables()) {
+      equal(variables["token"], "[REDACTED]")
+    }
+  })
+
+  test("given [a spinner task and a tadaa banner] should [add them to the vars of the start, stop and tadaa entries]", () => {
+    const logger = buildLogger({
+      namespace: "test",
+      format: "json",
+      defaultVariables: { conversationId: "c_42" },
+    })
+
+    logger.spinner.start("Sync users").stop()
+    logger.tadaa({ title: "Ready" })
+
+    deepEqual(
+      readVariables().map(variables => variables["conversationId"]),
+      ["c_42", "c_42", "c_42"]
+    )
   })
 
   test("given [text format] should [write the tadaa banner with title, message and note]", () => {
@@ -157,21 +249,24 @@ describe("buildLogger.tadaa", () => {
     match(output, /Connect your MCP client/)
   })
 
-  test("given [warning level] should [write the tadaa banner]", () => {
+  test("given [text format and a redactor] should [redact the message and the note, not the title]", () => {
     const logger = buildLogger({
       namespace: "test",
-      level: "warning",
       format: "text",
+      redactor: value => (typeof value === "string" ? "[REDACTED]" : value),
     })
 
     logger.tadaa({
-      title: "Always print",
+      title: "Ready",
+      message: "http://localhost:3000",
+      note: "token=abc123",
     })
 
     const output = STDERR_OUTPUT.join("")
 
-    match(output, /TADAA!/)
-    match(output, /Always print/)
+    match(output, /Ready/)
+    match(output, /\[REDACTED\]/)
+    doesNotMatch(output, /localhost|abc123/)
   })
 
   test("given [JSON format] should [write the tadaa banner as one success entry]", () => {
@@ -197,56 +292,182 @@ describe("buildLogger.tadaa", () => {
     const entry = JSON.parse(firstLog) as {
       level: string
       namespace: string
+      type: string
       message: string
       vars: { message: string; note: string }
     }
 
-    equal(entry.level, "success")
+    equal(entry.level, "info")
+    equal(entry.type, "success")
     equal(entry.namespace, "test")
     equal(entry.message, "TADAA! MCP Server Running")
     equal(entry.vars.message, "http://localhost:3000/mcp")
     equal(entry.vars.note, "Connect your MCP client")
   })
+
+  test("given [JSON format and a spinner task] should [write a plain message, and the context and the counts in vars]", () => {
+    const logger = buildLogger({ namespace: "test", format: "json" })
+
+    const task = logger.spinner.start("Sync users", {
+      context: { source: "ldap" },
+      total: 2,
+    })
+    task.tick()
+    task.stop()
+
+    const stopLine = STDERR_OUTPUT.at(-1)
+    if (stopLine === undefined) {
+      throw new Error("Missing entry")
+    }
+
+    const { message, vars, sinceLastEntryMs } = JSON.parse(stopLine) as {
+      message: string
+      vars: Record<string, unknown>
+      sinceLastEntryMs?: number
+    }
+    const { sinceSpinnerStartMs, ...taskVariables } = vars
+
+    equal(message, "Sync users…done")
+    equal(sinceLastEntryMs, undefined)
+    equal(typeof sinceSpinnerStartMs, "number")
+    deepEqual(taskVariables, {
+      source: "ldap",
+      processedCount: 1,
+      expectedTotalCount: 2,
+      successCount: 1,
+      warnCount: 0,
+      errorCount: 0,
+    })
+  })
+
+  test("given [text format and a real Error with a cause] should [write the stack and Caused by under the line]", () => {
+    const logger = buildLogger({ namespace: "test", format: "text" })
+
+    logger.error("Login failed", {
+      error: new Error("Bad token", { cause: new Error("Expired") }),
+    })
+
+    const output = STDERR_OUTPUT.join("")
+
+    match(
+      output,
+      /^ERR test: Login failed error=Error: Bad token [^\n]+\n {4}at /
+    )
+    match(output, /\n {2}Caused by: Error: Expired\n {4}at /)
+  })
+
+  test("given [a terminal] should [write color codes]", () => {
+    setTerminal({ isTTY: true })
+    const logger = buildLogger({ namespace: "test" })
+
+    logger.info("Ready", { port: 8080 })
+
+    match(STDERR_OUTPUT.join(""), COLOR_CODE)
+  })
+
+  test("given [LOG_LEVEL set after the import] should [use it as the default level]", () => {
+    process.env["LOG_LEVEL"] = "warn"
+
+    const logger = buildLogger({ namespace: "test" })
+
+    logger.info("Hidden")
+    logger.warn("Stale")
+
+    const output = STDERR_OUTPUT.join("")
+
+    match(output, /WRN test: Stale/)
+    equal(output.includes("Hidden"), false)
+  })
+
+  test("given [LOG_FORMAT set after the import] should [use it as the default format]", () => {
+    process.env["LOG_FORMAT"] = "json"
+
+    const logger = buildLogger({ namespace: "test" })
+
+    logger.info("Ready")
+
+    const { message } = JSON.parse(STDERR_OUTPUT.join("")) as {
+      message: string
+    }
+
+    equal(message, "Ready")
+  })
+
+  test("given [level warn] should [write warn entries and hide info entries]", () => {
+    const logger = buildLogger({
+      namespace: "test",
+      level: "warn",
+    })
+
+    logger.warn("Stale")
+    logger.info("Hidden")
+
+    const output = STDERR_OUTPUT.join("")
+
+    match(output, /WRN test: Stale/)
+    equal(output.includes("Hidden"), false)
+  })
 })
 
-describe("buildLogger.color", () => {
-  const COLOR_CODE = /\u001B\[/
-  const isOriginalTTY = process.stderr.isTTY
-  const originalEnvironment = { ...process.env }
+describe("index.node :: buildLogger :: edge", () => {
+  test("given [JSON format, a bigint and a circular variable] should [write each as JSON can]", () => {
+    const logger = buildLogger({ namespace: "test", format: "json" })
+    const circular: Record<string, unknown> = {}
+    circular["self"] = circular
 
-  /**
-   * Set the inputs `canShowColor` and `canShowAnimation` read: `isTTY` of
-   * stderr and NO_COLOR. Drop CI and NODE_ENV, and set TERM to a value that is
-   * not `dumb`, so the tests give the same result in CI and on a local machine.
-   */
-  const setTerminal = ({
-    isTTY,
-    noColor,
-  }: {
-    isTTY: boolean | undefined
-    noColor?: string
-  }): void => {
-    // Node sets no `isTTY` on a stream that is not a terminal, so `undefined`
-    // is the real value there
-    Object.defineProperty(process.stderr, "isTTY", {
-      value: isTTY,
-      configurable: true,
-    })
-    delete process.env["CI"]
-    delete process.env["NODE_ENV"]
-    delete process.env["NO_COLOR"]
-    process.env["TERM"] = "xterm-256color"
-    if (noColor !== undefined) {
-      process.env["NO_COLOR"] = noColor
-    }
-  }
+    logger.info("Imported", { rows: 1n, batch: circular })
 
-  afterEach(() => {
-    Object.defineProperty(process.stderr, "isTTY", {
-      value: isOriginalTTY,
-      configurable: true,
+    deepEqual(readVariables(), [
+      { rows: "1", batch: { self: "[Circular: batch]" } },
+    ])
+  })
+
+  test("given [a call variable with the same name] should [write the call's value in that entry only]", () => {
+    const logger = buildLogger({
+      namespace: "test",
+      format: "json",
+      defaultVariables: { conversationId: "c_42" },
     })
-    process.env = { ...originalEnvironment }
+
+    logger.info("Forked", { conversationId: "c_99" })
+    logger.info("Turn ended")
+
+    deepEqual(readVariables(), [
+      { conversationId: "c_99" },
+      { conversationId: "c_42" },
+    ])
+  })
+
+  test("given [level error] should [write a success entry]", () => {
+    const logger = buildLogger({
+      namespace: "test",
+      level: "error",
+    })
+
+    logger.warn("Hidden")
+    logger.success("Done")
+
+    const output = STDERR_OUTPUT.join("")
+
+    match(output, /SUC test: Done/)
+    equal(output.includes("Hidden"), false)
+  })
+
+  test("given [warn level] should [write the tadaa banner]", () => {
+    const logger = buildLogger({
+      namespace: "test",
+      level: "warn",
+      format: "text",
+    })
+
+    logger.tadaa({
+      title: "Always print",
+    })
+
+    const output = STDERR_OUTPUT.join("")
+
+    match(output, /TADAA!/)
+    match(output, /Always print/)
   })
 
   test("given [stderr that is not a terminal] should [write no color codes]", () => {
@@ -265,22 +486,6 @@ describe("buildLogger.color", () => {
     logger.info("Ready", { port: 8080 })
 
     equal(COLOR_CODE.test(STDERR_OUTPUT.join("")), false)
-  })
-
-  test("given [NO_COLOR on a terminal] should [turn off color but keep the animation]", () => {
-    setTerminal({ isTTY: true, noColor: "1" })
-
-    equal(canShowColor(), false)
-    equal(canShowAnimation(), true)
-  })
-
-  test("given [a terminal] should [write color codes]", () => {
-    setTerminal({ isTTY: true })
-    const logger = buildLogger({ namespace: "test" })
-
-    logger.info("Ready", { port: 8080 })
-
-    match(STDERR_OUTPUT.join(""), COLOR_CODE)
   })
 
   test("given [JSON format on a terminal] should [write the spinner stop entry without color codes]", () => {
@@ -302,58 +507,8 @@ describe("buildLogger.color", () => {
     if (stopLine === undefined) {
       throw new Error("Missing entry")
     }
-    const { message, sinceLastCall } = JSON.parse(stopLine) as {
-      message: string
-      sinceLastCall: string
-    }
+    const { message } = JSON.parse(stopLine) as { message: string }
 
     equal(COLOR_CODE.test(message), false)
-    equal(COLOR_CODE.test(sinceLastCall), false)
-  })
-})
-
-describe("buildLogger.options", () => {
-  test("given [level warn from a JS caller] should [write warning entries and hide info entries]", () => {
-    const logger = buildLogger({
-      namespace: "test",
-      level: "warn" as FancyLevel,
-    })
-
-    logger.warn("Stale")
-    logger.info("Hidden")
-
-    const output = STDERR_OUTPUT.join("")
-
-    match(output, /WRN test: Stale/)
-    equal(output.includes("Hidden"), false)
-  })
-
-  test("given [level error] should [write a success entry]", () => {
-    const logger = buildLogger({
-      namespace: "test",
-      level: "error",
-    })
-
-    logger.warn("Hidden")
-    logger.success("Done")
-
-    const output = STDERR_OUTPUT.join("")
-
-    match(output, /SUC test: Done/)
-    equal(output.includes("Hidden"), false)
-  })
-
-  test("given [an unknown level] should [throw in buildLogger]", () => {
-    throws(
-      () => buildLogger({ namespace: "test", level: "verbose" as FancyLevel }),
-      /Unknown log level "verbose"/
-    )
-  })
-
-  test("given [an unknown format] should [throw in buildLogger]", () => {
-    throws(
-      () => buildLogger({ namespace: "test", format: "xml" as FancyFormat }),
-      /Unknown format "xml"/
-    )
   })
 })

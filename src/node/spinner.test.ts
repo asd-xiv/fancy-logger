@@ -2,20 +2,18 @@ import { deepEqual, equal, match } from "node:assert/strict"
 import { afterEach, beforeEach, describe, test } from "node:test"
 
 import { buildSpinner } from "./spinner.js"
+import { formatTextEntry } from "./utils/format-text.js"
+import { DEFAULT_THRESHOLDS } from "../utils/duration.js"
+import type { WriteEntryFn } from "../utils/entry.js"
 
 let STDERR_OUTPUT: string[] = []
 
 const originalStderrWrite = process.stderr.write.bind(process.stderr)
 const originalPerformanceNow = performance.now.bind(performance)
 
-const setNowSequence = (values: number[]): void => {
-  let index = 0
-
-  performance.now = () => {
-    const value = values[index] ?? values.at(-1)
-    index++
-    return value ?? 0
-  }
+/** Set the time `performance.now` returns, until the next call of `setNow`. */
+const setNow = (ms: number): void => {
+  performance.now = () => ms
 }
 
 beforeEach(() => {
@@ -37,32 +35,22 @@ afterEach(() => {
   performance.now = originalPerformanceNow
 })
 
-describe("buildSpinner", () => {
-  test("given [spinner.start] should [return a task with setCurrent, tick and stop]", () => {
-    const spinner = buildSpinner({
-      namespace: "test",
-      format: "text",
-      hasColor: false,
-      canAnimate: false,
-    })
+/** Write an entry as the Node logger does in text format, without color. */
+const writeTestEntry: WriteEntryFn = entry => {
+  process.stderr.write(
+    `${formatTextEntry(
+      { ...entry, namespace: "test" },
+      { hasColor: false, thresholds: DEFAULT_THRESHOLDS }
+    )}\n`
+  )
+}
 
-    const task = spinner.start("Sync users", {
-      context: { batch: 1 },
-      total: 3,
-      stopLabel: "Sync complete",
-    })
-
-    equal(typeof task.setCurrent, "function")
-    equal(typeof task.tick, "function")
-    equal(typeof task.stop, "function")
-
-    task.stop()
-  })
-
+describe("node/spinner :: buildSpinner :: valid", () => {
   test("given [one error tick] should [write the stop entry as error]", () => {
     const spinner = buildSpinner({
-      namespace: "test",
       format: "text",
+      toLogVariables: variables => variables,
+      writeEntry: writeTestEntry,
       hasColor: false,
       canAnimate: false,
     })
@@ -90,10 +78,27 @@ describe("buildSpinner", () => {
     equal(/\(\d/.test(output), false)
   })
 
-  test("given [warning ticks and no error tick] should [write the stop entry as warning]", () => {
+  test("given [color and a warn tick] should [color the warn count yellow]", () => {
     const spinner = buildSpinner({
-      namespace: "test",
       format: "text",
+      toLogVariables: variables => variables,
+      writeEntry: writeTestEntry,
+      hasColor: true,
+      canAnimate: false,
+    })
+
+    const task = spinner.start("Sync users", { total: 1 })
+    task.tick("warn")
+    task.stop()
+
+    match(STDERR_OUTPUT.join(""), /\[1\/1: \u001B\[33m⚠1\u001B\[39m]/)
+  })
+
+  test("given [warn ticks and no error tick] should [write the stop entry as warn, and count them in warnCount]", () => {
+    const spinner = buildSpinner({
+      format: "text",
+      toLogVariables: variables => variables,
+      writeEntry: writeTestEntry,
       hasColor: false,
       canAnimate: false,
     })
@@ -105,9 +110,11 @@ describe("buildSpinner", () => {
     })
 
     task.tick("warn")
-    task.stop({ label: "Sync finished with warnings" })
+    const stats = task.stop({ label: "Sync finished with warnings" })
 
     const output = STDERR_OUTPUT.join("")
+
+    equal(stats.warnCount, 1)
 
     match(
       output,
@@ -118,8 +125,9 @@ describe("buildSpinner", () => {
 
   test("given [stop without a label] should [write the stopLabel from start]", () => {
     const spinner = buildSpinner({
-      namespace: "test",
       format: "text",
+      toLogVariables: variables => variables,
+      writeEntry: writeTestEntry,
       hasColor: false,
       canAnimate: false,
     })
@@ -142,35 +150,56 @@ describe("buildSpinner", () => {
     equal(/\(\d/.test(output), false)
   })
 
-  test("given [12.3456ms between start and stop] should [return elapsedMs 12.35]", () => {
-    setNowSequence([0, 12.3456])
-
+  test("given [a start and a stop context] should [merge them, then pass them to toLogVariables once]", () => {
     const spinner = buildSpinner({
-      namespace: "test",
       format: "text",
+      toLogVariables: variables => ({ keys: Object.keys(variables).join(",") }),
+      writeEntry: writeTestEntry,
+      hasColor: false,
+      canAnimate: false,
+    })
+
+    const task = spinner.start("Sync users", { context: { batch: 3 } })
+    task.stop({ context: { page: 2 } })
+
+    match(STDERR_OUTPUT.at(-1) ?? "", /Sync users…done keys=batch,page /)
+  })
+
+  test("given [12.3456ms between start and stop] should [return elapsedMs 12.35]", () => {
+    setNow(0)
+    const spinner = buildSpinner({
+      format: "text",
+      toLogVariables: variables => variables,
+      writeEntry: writeTestEntry,
       hasColor: false,
       canAnimate: false,
     })
 
     const task = spinner.start("Sync users")
+    setNow(12.3456)
     const stats = task.stop()
 
     equal(stats.elapsedMs, 12.35)
   })
+})
 
-  // Node emits the overlap warning once per process, so this test must run the
-  // first overlap of this file
-  test("given [a start while another task runs] should [warn once and write plain entries for the new task]", () => {
+describe("node/spinner :: buildSpinner :: edge", () => {
+  // The spinner emits the overlap warning once per process, so this test must
+  // start the first overlap of this file
+  test("given [a start while another task runs] should [warn once and write plain entries for the new task]", async () => {
     const warnings: string[] = []
-    const originalEmitWarning = process.emitWarning.bind(process)
-    process.emitWarning = ((warning: string, options?: { code?: string }) => {
-      warnings.push(`${options?.code ?? ""} ${warning}`)
-    }) as typeof process.emitWarning
+    const collectWarning = (warning: Error): void => {
+      warnings.push(
+        `${"code" in warning ? String(warning.code) : ""} ${warning.message}`
+      )
+    }
+    process.on("warning", collectWarning)
 
     try {
       const spinner = buildSpinner({
-        namespace: "test",
         format: "text",
+        toLogVariables: variables => variables,
+        writeEntry: writeTestEntry,
         hasColor: false,
         canAnimate: false,
       })
@@ -183,6 +212,10 @@ describe("buildSpinner", () => {
       const stats = subTask.stop()
       otherTask.stop()
       task.stop()
+      // Node emits a warning on the next tick
+      await new Promise(resolve => {
+        setImmediate(resolve)
+      })
 
       deepEqual(warnings, [
         'FANCY_LOGGER_SPINNER_OVERLAP Task "Sync orders" started while task "Sync users" runs. The new task writes plain entries',
@@ -192,14 +225,15 @@ describe("buildSpinner", () => {
       equal(stats.processedCount, 2)
       equal(stats.errorCount, 1)
     } finally {
-      process.emitWarning = originalEmitWarning
+      process.off("warning", collectWarning)
     }
   })
 
   test("given [a stopped task] should [ignore setCurrent and tick, and return the same stats from stop]", () => {
     const spinner = buildSpinner({
-      namespace: "test",
       format: "text",
+      toLogVariables: variables => variables,
+      writeEntry: writeTestEntry,
       hasColor: false,
       canAnimate: false,
     })
@@ -238,8 +272,9 @@ describe("buildSpinner", () => {
 
     try {
       const spinner = buildSpinner({
-        namespace: "test",
         format: "text",
+        toLogVariables: variables => variables,
+        writeEntry: writeTestEntry,
         hasColor: false,
         canAnimate: true,
       })

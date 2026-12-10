@@ -1,107 +1,153 @@
-import { writeBrowserFancy } from "./browser/write-fancy.js"
-import { writeBrowserTadaa } from "./browser/write-tadaa.js"
-import type { TadaaInput } from "./browser/write-tadaa.js"
-import { canWriteType, parseFormat, parseLevel } from "./const.js"
-import type { FancyFormat, FancyLevel, FancyType } from "./const.js"
-import { DEFAULT_THRESHOLDS, formatFancyDuration } from "./utils/time.js"
-import type { DurationThresholds } from "./utils/time.js"
+import { walkIndexed } from "@asd14/m"
 
-const DEFAULT_FORMAT = "text"
-const DEFAULT_LEVEL = "info"
+import {
+  TYPES_TO_CONSOLE_METHOD,
+  toConsoleArguments,
+} from "./browser/utils/console-arguments.js"
+import { DEFAULT_THRESHOLDS } from "./utils/duration.js"
+import type { DurationThresholds } from "./utils/duration.js"
+import {
+  toJsonEntry as toDefaultJsonEntry,
+  toTadaaEntry,
+} from "./utils/entry.js"
+import type { FancyLogEntry, TadaaInput, WriteEntryFn } from "./utils/entry.js"
+import { DEFAULT_FORMAT, parseFormat } from "./utils/format.js"
+import type { FancyFormat } from "./utils/format.js"
+import { DEFAULT_LEVEL, parseLevel } from "./utils/level.js"
+import type { FancyLevel } from "./utils/level.js"
+import { buildLogMethods } from "./utils/log-methods.js"
+import type { LogMethods } from "./utils/log-methods.js"
+import { formatCycle } from "./utils/variables.js"
+import type { LogVariables, Redactor } from "./utils/variables.js"
 
-type OutputMethod = (
-  message: string,
-  variables?: Record<string, unknown>
-) => void
-
-/** Logger API exposed by the browser entrypoint. */
-type LoggerInstance = {
-  error: OutputMethod
-  warn: OutputMethod
-  info: OutputMethod
-  success: OutputMethod
-  debug: OutputMethod
+/** The logger that `buildLogger` returns in the browser. */
+type LoggerInstance = LogMethods & {
+  /**
+   * Write a banner, eg. when a long job finishes. In JSON, write one `success`
+   * entry.
+   */
   tadaa: (input: TadaaInput) => void
 }
 
 /** Options for `buildLogger` in browser runtimes. */
 type LoggerFactoryOptions = {
+  /** The name before the message of each entry, eg. `"jobs/import"`. */
   namespace: string
+  /**
+   * The least severe entries to write, eg. `warn` writes `error` and `warn`
+   * entries. The logger writes `success` entries and the `tadaa` banner at
+   * every level.
+   *
+   * @default "info"
+   */
   level?: FancyLevel
+  /**
+   * Write each entry as text for people, or as JSON for log pipelines.
+   *
+   * @default "text"
+   */
   format?: FancyFormat
+  /**
+   * The times, in milliseconds, that grade a duration, and so pick its color.
+   *
+   * @default { good: 100, meh: 500 }
+   */
   thresholds?: DurationThresholds
-  redactor?: (
-    input: Record<PropertyKey, unknown>
-  ) => Record<PropertyKey, unknown>
+  /**
+   * Variables every entry of the logger contains. A call's variable of the
+   * same name wins.
+   *
+   * @default {}
+   */
+  defaultVariables?: LogVariables
+  /** Hide secrets in the variables of each entry, before the logger writes them. */
+  redactor?: Redactor
+  /**
+   * Turn an entry into the object its JSON line contains, in place of the
+   * default: `@timestamp`, `level`, `message`, `namespace`, `type` and `vars`.
+   * The logger calls it only in the JSON format.
+   */
+  toJsonEntry?: (entry: FancyLogEntry) => Record<string, unknown>
 }
 
 /**
- * Build a browser logger with text or JSON format, and a `tadaa` banner.
+ * Build a logger that writes each entry to the console: styled text people can
+ * read, or JSON that log pipelines can parse. It also writes a `tadaa` banner.
+ *
+ * Each entry goes to the console method of its type, eg. `console.error` for
+ * an `error` entry.
+ *
+ * @throws {Error} When `level` or `format` is unknown
  *
  * @example
  * import { buildLogger } from "@asd14/fancy-logger/browser"
  *
- * const logger = buildLogger({ namespace: "web/app", level: "info" })
- * logger.info("Loaded", { route: "/home" })
- * logger.tadaa({
- *   title: "MCP connected",
- *   message: "ws://localhost:3000",
- * })
+ * const logger = buildLogger({ namespace: "web/app" })
+ *
+ * logger.info("UI ready")
  */
 const buildLogger = ({
   namespace,
   level: rawLevel,
   format: rawFormat,
   thresholds = DEFAULT_THRESHOLDS,
+  defaultVariables = {},
   redactor,
+  toJsonEntry = toDefaultJsonEntry,
 }: LoggerFactoryOptions): LoggerInstance => {
-  // Check once, here: a JS caller can pass any string
+  // Parse once, here: a JS caller can pass any string
   const level = parseLevel(rawLevel ?? DEFAULT_LEVEL)
   const format = parseFormat(rawFormat ?? DEFAULT_FORMAT)
-  let lastCallMs = performance.now()
 
-  const buildOutputMethod = (type: FancyType): OutputMethod => {
-    const write = writeBrowserFancy({
-      type,
-      namespace,
-      format,
-      thresholds,
-      redactor,
-    })
+  // Pick the format once, for the entries here and the `tadaa` banner below
+  const formatEntry =
+    format === "json"
+      ? (entry: FancyLogEntry): unknown[] => [toJsonEntry(entry)]
+      : (entry: FancyLogEntry): unknown[] =>
+          toConsoleArguments(entry, { thresholds })
 
-    return (message, variables = {}) => {
-      if (!canWriteType(level, type)) {
-        return
-      }
+  // Pass the values as they are, so the devtools can expand them. With no
+  // redactor, skip the walk, so the devtools also show each cycle as it is
+  const toLogVariables =
+    redactor === undefined
+      ? (variables: LogVariables) => variables
+      : (variables: LogVariables) =>
+          walkIndexed<LogVariables>(
+            { enter: redactor, cycle: formatCycle },
+            variables
+          )
 
-      const nowMs = performance.now()
-      const sinceLastCallMs = nowMs - lastCallMs
-      lastCallMs = nowMs
-
-      const sinceLastCall = formatFancyDuration(sinceLastCallMs, {
-        hasColor: false,
-        thresholds,
+  // Every entry passes here: the log methods and the JSON tadaa. Pick the
+  // console method by the entry type, eg. `console.error` for an `error` entry
+  const writeEntry: WriteEntryFn = entry => {
+    console[TYPES_TO_CONSOLE_METHOD[entry.type]](
+      ...formatEntry({
+        ...entry,
+        namespace,
+        variables: toLogVariables({ ...defaultVariables, ...entry.variables }),
       })
-
-      write(message, variables, { sinceLastCall, sinceLastCallMs })
-    }
+    )
   }
 
+  const writeTadaa =
+    format === "json"
+      ? (input: TadaaInput) => {
+          writeEntry(toTadaaEntry(input))
+        }
+      : ({ title, message = "", note = "" }: TadaaInput) => {
+          // A text banner shows only its own fields, as in Node. The JSON
+          // tadaa is an entry, so it contains the default variables
+          console.info(
+            `TADAA! ${namespace}: ${title}`,
+            toLogVariables({ message, note })
+          )
+        }
+
   return {
-    error: buildOutputMethod("error"),
-    warn: buildOutputMethod("warning"),
-    info: buildOutputMethod("info"),
-    success: buildOutputMethod("success"),
-    debug: buildOutputMethod("debug"),
-    tadaa: input => {
-      writeBrowserTadaa({
-        input,
-        namespace,
-        format,
-      })
-    },
+    ...buildLogMethods({ level, writeEntry }),
+    tadaa: writeTadaa,
   }
 }
 
 export { buildLogger }
-export type { LoggerInstance, LoggerFactoryOptions }
+export type { FancyLogEntry, LoggerInstance, LoggerFactoryOptions, Redactor }

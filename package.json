@@ -1,7 +1,7 @@
 {
   "name": "@asd14/fancy-logger",
   "version": "2.0.0",
-  "description": "Fancy console logger for Node.js and browser",
+  "description": "A logger for Node and the browser: colored text people can read, or JSON log pipelines can parse",
   "license": "MIT",
   "sideEffects": false,
   "publishConfig": {
@@ -61,31 +61,35 @@
     "typecheck": "npm run typecheck:code && npm run typecheck:tests && npm run typecheck:other",
     "unit-test:code": "TSX_TSCONFIG_PATH=.tsconfig/tests.json node --import tsx --test 'src/**/*.test.ts'",
     "unit-test": "npm run unit-test:code",
-    "coverage": "c8 --100 --exclude='src/**/*.test.ts' npm run unit-test:code"
+    "coverage": "c8 --100 --exclude='src/**/*.test.ts' npm run unit-test:code",
+    "----DOCS": "",
+    "prebuild:captures": "npm run build",
+    "build:captures": "docs/.capture-terminal/refresh"
   },
   "dependencies": {
-    "@asd14/node-utils": "^3.2.0",
+    "@asd14/m": "^14.2.0",
     "yocto-spinner": "^1.2.2"
   },
   "devDependencies": {
-    "@asd14/eslint-config": "^16.2.0",
+    "@asd14/eslint-config": "^17.2.0",
     "@asd14/eslint-plugin": "^3.5.0",
-    "@asd14/prettier-config": "^1.5.0",
-    "@asd14/semantic-release-config": "^1.1.0",
-    "@asd14/ts-config": "^1.6.0",
-    "@commitlint/cli": "^21.2.4",
-    "@commitlint/config-conventional": "^21.2.4",
-    "@swc/cli": "^0.8.1",
-    "@swc/core": "^1.16.20",
-    "@types/node": "^26.6.5",
+    "@asd14/prettier-config": "^1.6.0",
+    "@asd14/semantic-release-config": "^2.0.0",
+    "@asd14/ts-config": "^2.1.0",
+    "@asd14/vblocks": "^8.4.0",
+    "@commitlint/cli": "^21.3.0",
+    "@commitlint/config-conventional": "^21.3.0",
+    "@swc/cli": "^0.8.2",
+    "@swc/core": "^1.16.30",
+    "@types/node": "^26.6.12",
     "c8": "^12.0.0",
     "eslint": "^9.39.5",
-    "prettier": "^3.9.10",
-    "semantic-release": "^25.0.9",
+    "prettier": "^3.10.2",
+    "semantic-release": "^26.0.2",
     "tsx": "^4.23.15",
     "typescript": "^6.0.3"
   },
   "engines": {
-    "node": ">=22.12.0"
+    "node": "^26.13.0"
   }
 }

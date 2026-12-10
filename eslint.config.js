@@ -1,7 +1,7 @@
 import path from "node:path"
 import { tsConfig, devConfig, getIgnorePatterns } from "@asd14/eslint-config/ts"
 
-const SRC_FILES = ["src/**/*.ts", "examples/**/*.ts"]
+const SRC_FILES = ["src/**/*.ts", "docs/media/**/*.ts", "docs/media/**/*.tsx"]
 const TEST_FILES = ["src/**/*.test.ts"]
 const DEV_FILES = ["eslint.config.js"]
 

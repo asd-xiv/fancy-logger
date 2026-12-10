@@ -2,7 +2,15 @@
   "$schema": "https://json.schemastore.org/tsconfig",
   "extends": "./base.json",
   "compilerOptions": {
-    "tsBuildInfoFile": "../node_modules/.tmp/tsconfig.other.tsbuildinfo"
+    "tsBuildInfoFile": "../node_modules/.tmp/tsconfig.other.tsbuildinfo",
+    "paths": {
+      "@asd14/fancy-logger/node": ["../src/index.node.ts"],
+      "@asd14/fancy-logger/browser": ["../src/index.browser.ts"]
+    }
   },
-  "include": ["../eslint.config.js", "../examples/**/*.ts"]
+  "include": [
+    "../eslint.config.js",
+    "../docs/media/**/*.ts",
+    "../docs/media/**/*.tsx"
+  ]
 }
