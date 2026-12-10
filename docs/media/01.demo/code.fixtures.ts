@@ -6,7 +6,7 @@ type ImportRow = {
 
 const IMPORT_SOURCE_FILE = "./fixtures/users.csv"
 
-const IMPORT_REQUIRED_COLUMNS = ["email", "firstName", "lastName", "role"]
+const IMPORT_REQUIRED_COLUMNS = ["email", "role"]
 
 const IMPORT_ROWS: ImportRow[] = [
   { line: 2, email: "andrei@acme.dev", outcome: "success" },

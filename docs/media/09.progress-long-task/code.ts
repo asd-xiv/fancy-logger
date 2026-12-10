@@ -1,5 +1,6 @@
-import { buildLogger } from "../../src/index.node.js"
-import { sleep } from "../demo.helpers.js"
+import { setTimeout as sleep } from "node:timers/promises"
+
+import { buildLogger } from "@asd14/fancy-logger/node"
 
 const logger = buildLogger({ namespace: "sync/users" })
 
@@ -32,4 +33,5 @@ for (const { user, outcome } of USERS) {
 }
 
 const stats = task.stop()
+
 logger.info("Sync stats", stats)

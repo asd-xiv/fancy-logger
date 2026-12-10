@@ -1,4 +1,4 @@
-import { buildLogger } from "../../src/index.node.js"
+import { buildLogger } from "@asd14/fancy-logger/node"
 
 const textLogger = buildLogger({
   namespace: "sync",

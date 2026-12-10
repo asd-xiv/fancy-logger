@@ -1,0 +1,62 @@
+#!/bin/sh
+
+# NAME
+#   refresh - Capture each use case of README.md and docs/REFERENCE.md
+#
+# DESCRIPTION
+#   Runs docs/media/<use-case>/code.ts with the scene.sh of the use case, else
+#   with the default scene.sh.
+#
+#   Writes scene.png or scene.gif in the folder of the use case.
+#
+# EXAMPLE
+#   Add one "<use-case> <png|gif>" line to _USE_CASES for each
+#   ```ts capture=<use-case> code block or <!-- capture: <use-case> --> marker
+#   in README.md, then docs/REFERENCE.md:
+#
+#     _USE_CASES='01.quick-start png
+#     02.progress gif'
+#
+# EXIT CODES
+#   0   Captured each use case
+#   3   One or more captures failed. stderr names them
+
+set -eu
+
+_USE_CASES='01.demo gif
+02.quick-start_node png
+04.write-json_text-and-json png
+05.write-json_custom-shape png
+06.hide-entries-by-type png
+07.log-an-error png
+08.redact-secrets png
+09.progress-long-task gif
+10.log-methods png
+11.tadaa png'
+
+_SCRIPT_DIR=$(dirname "$(realpath "$0")")
+_MEDIA_DIR=$(realpath "$_SCRIPT_DIR/../media")
+_FAILED=""
+_DEFAULT_SCENE_FILE="$_SCRIPT_DIR/scene.sh"
+
+while read -r _USE_CASE _KIND; do
+  [ -z "$_USE_CASE" ] && continue
+
+  _CASE_DIR="$_MEDIA_DIR/$_USE_CASE"
+  _SCENE_FILE="$_DEFAULT_SCENE_FILE"
+  if [ -f "$_CASE_DIR/scene.sh" ]; then
+    _SCENE_FILE="$_CASE_DIR/scene.sh"
+  fi
+
+  # An opaque window, so the capture shows no window behind it
+  CAPTURE_TERMINAL_CODE_FILE="$_CASE_DIR/code.ts" \
+    capture-terminal --workspace 7 --no-border "$_SCENE_FILE" "$_CASE_DIR/scene.$_KIND" \
+    </dev/null || _FAILED="$_FAILED $_USE_CASE"
+done <<EOF
+$_USE_CASES
+EOF
+
+if [ -n "$_FAILED" ]; then
+  printf 'refresh: failed:%s\n' "$_FAILED" >&2
+  exit 3
+fi

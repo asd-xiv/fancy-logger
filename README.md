@@ -1,89 +1,76 @@
-[![CI](https://github.com/asd-xiv/fancy-logger/actions/workflows/release.yml/badge.svg)](https://github.com/asd-xiv/fancy-logger/actions/workflows/release.yml)
+[![CI](https://github.com/asd-xiv/fancy-logger/actions/workflows/main.yml/badge.svg)](https://github.com/asd-xiv/fancy-logger/actions/workflows/main.yml)
 [![npm version](https://img.shields.io/npm/v/@asd14/fancy-logger.svg)](https://www.npmjs.com/package/@asd14/fancy-logger)
 
 # @asd14/fancy-logger
 
-> Colored text logs for people, JSON logs for pipelines, in Node and the browser
+> A logger for Node and the browser: colored text people can read, or JSON log
+> pipelines can parse
 
-**Time since the previous entry**  
+**Time since the previous entry**\
 Each text entry shows the time since the previous entry, in green, yellow or red
 
-**Text or JSON**  
+**Text or JSON**\
 One option, `format`, picks colored text or one JSON object per entry
 
-**Redaction**  
-A `redactor` function rewrites the variables before the logger writes them
+**Errors with their stack**\
+An `error` entry shows the stack of each error variable, then of each cause
 
-**Spinner with stats**  
+**Redaction**\
+A `redactor` function hides secrets in the variables of each entry, at any depth
+
+**Spinner with stats**\
 A Node spinner counts successes, warnings and errors, and returns them on stop
 
-![Recording of @asd14/fancy-logger in a terminal](docs/media/demo.gif)
+<!-- capture: 01.demo type=gif -->
 
-<!--
-The GIF plays the specimen in examples/demo.ts. Record it again when you
-update the text format.
--->
-
-> [!IMPORTANT]  
-> `@asd14/fancy-logger` needs Node `>=22.12.0`.
+![Demo - @asd14/fancy-logger](docs/media/01.demo/scene.gif)
 
 ## Table of contents
 
 <!-- vim-markdown-toc GFM -->
 
+- [Install](#install)
 - [Quick Start](#quick-start)
-  - [Log in the browser](#log-in-the-browser)
+  - [In Node](#in-node)
+  - [In the browser](#in-the-browser)
 - [How to](#how-to)
   - [Write JSON for a log pipeline](#write-json-for-a-log-pipeline)
   - [Hide entries by type](#hide-entries-by-type)
+  - [Log an error with its stack](#log-an-error-with-its-stack)
   - [Redact secrets](#redact-secrets)
+  - [Add the same variables to every entry](#add-the-same-variables-to-every-entry)
+  - [Keep large variables short](#keep-large-variables-short)
   - [Show the progress of a long task](#show-the-progress-of-a-long-task)
   - [Turn off color](#turn-off-color)
-- [References](#references)
-  - [`buildLogger`](#buildlogger)
-  - [Logger methods](#logger-methods)
-    - [`error`, `warn`, `info`, `success`, `debug`](#error-warn-info-success-debug)
-    - [`tadaa`](#tadaa)
-    - [`spinner`](#spinner)
-  - [Environment variables](#environment-variables)
-- [Changelog](#changelog)
+- [More docs](#more-docs)
+- [Develop](#develop)
 - [License](#license)
 
 <!-- vim-markdown-toc -->
 
-<!--
-Order this README by three principles. Each settles one decision:
+## Install
 
-- **Pain relief**, the order of sections. The section that relieves the most
-  pain for the least reading comes first
-- **Progressive disclosure**, the depth of a section. A section uses only what
-  the sections above it showed
-- **Colocation**, the place of a fact. A caveat sits on the option or method it
-  limits
+```sh
+npm install @asd14/fancy-logger
+```
 
-Each section is one Diátaxis type (https://diataxis.fr):
-- Quick Start -> Tutorial
-- How to -> How-to guides
-- References -> Reference
-
-Each How to with a script shows the code of that script in examples/use-cases/.
-Update both together.
-Each screenshot in docs/media/use-cases/ shows the terminal output of the
-script with the same name, `_` written as `-`. Take it again when you update
-the script.
--->
+> [!IMPORTANT]\
+> `@asd14/fancy-logger` needs Node `^26.13.0`
 
 ## Quick Start
 
-1. **Install**
+<!--
+Two ways to the first result: a reader builds the Node logger or the browser
+logger, not both.
+-->
 
-   ```sh
-   npm install @asd14/fancy-logger
-   ```
+### In Node
 
-2. **Build a logger**
+1. **Write an entry to stderr**
 
-   ```ts
+   Build a logger, then call a log method:
+
+   ```ts capture=02.quick-start_node
    import { buildLogger } from "@asd14/fancy-logger/node"
 
    const logger = buildLogger({ namespace: "jobs/import" })
@@ -91,56 +78,48 @@ the script.
    logger.info("Worker ready")
    ```
 
-The Node logger writes each entry to `stderr`.
+   ![Write an entry to stderr - @asd14/fancy-logger](docs/media/02.quick-start_node/scene.png)
 
-![Terminal output of runtime-entrypoints_node.ts](docs/media/use-cases/runtime-entrypoints-node.png)
+   The entry shows its type, the namespace, the message, then the time since the
+   previous entry. The first entry counts from `buildLogger`.
 
-### Log in the browser
+   > [!IMPORTANT]\
+   > The Node logger always writes to `stderr`. Use `2>&1` to merge it into
+   > `stdout`, eg. `node app.js 2>&1`
 
-Import from `/browser`. Its `buildLogger` takes the same options. Its logger has
-the same methods, without `spinner`, and reads no environment variables.
+### In the browser
 
-```ts
-import { buildLogger } from "@asd14/fancy-logger/browser"
+1. **Write an entry to the console**
 
-const logger = buildLogger({ namespace: "web/app" })
+   Build a logger, then call a log method:
 
-logger.info("UI ready")
-```
+   ```ts capture=03.quick-start_browser
+   import { buildLogger } from "@asd14/fancy-logger/browser"
 
-The browser logger writes each entry with the console method of its type:
-`error` with `console.error`, `warning` with `console.warn`, `info` and
-`success` with `console.info`, `debug` with `console.debug`. It colors text
-entries with CSS.
+   const logger = buildLogger({ namespace: "web/app" })
 
-Specimen:
-[`runtime-entrypoints_browser.ts`](examples/use-cases/runtime-entrypoints_browser.ts)
+   logger.info("UI ready")
+   ```
 
-<!--
-Use the following terms across the documentation:
+   ![Write an entry to the console - @asd14/fancy-logger](docs/media/03.quick-start_browser/scene.png)
 
-| Term          | Means                                                                                                                            |
-| :------------ | :------------------------------------------------------------------------------------------------------------------------------- |
-| **Entry**     | One message and its variables, as a logger writes them: text or a JSON object                                                    |
-| **Type**      | The kind of entry: `error`, `warning`, `info`, `success` or `debug`. Text entries show it as `ERR`, `WRN`, `INF`, `SUC` or `DBG` |
-| **Level**     | The option that picks which types a logger writes                                                                                |
-| **Namespace** | The name before the message of each entry                                                                                        |
-| **Variables** | The object a method takes after the message                                                                                      |
--->
+   > [!NOTE]\
+   > The browser logger writes each entry with the console method of its type,
+   > eg. `console.error` for an `error` entry. `success` entries use
+   > `console.info`
 
 ## How to
 
 <!--
-Each ### names a pain as the task that relieves it. Order the guides by how
+Each ### names a pain as the task that relieves it. Order the tasks by how
 early the Quick Start reader has the pain.
 -->
 
 ### Write JSON for a log pipeline
 
-Set `format` to `json`. In Node, `LOG_FORMAT=json` makes `json` the default. The
-script writes one text entry and one JSON entry:
+Set `format` to `"json"`. In Node, `LOG_FORMAT=json` sets the default:
 
-```ts
+```ts capture=04.write-json_text-and-json
 import { buildLogger } from "@asd14/fancy-logger/node"
 
 const textLogger = buildLogger({
@@ -157,109 +136,225 @@ textLogger.info("Start sync", { batch: 1, source: "crm" })
 jsonLogger.info("Start sync", { batch: 1, source: "crm" })
 ```
 
-```text
-INF sync: Start sync batch=1 source=crm 0.26ms
-```
+![Write JSON for a log pipeline - @asd14/fancy-logger](docs/media/04.write-json_text-and-json/scene.png)
 
-```json
-{
-  "level": "info",
-  "namespace": "sync",
-  "message": "Start sync",
-  "timestamp": "2026-10-22T15:40:04.875Z",
-  "vars": { "batch": 1, "source": "crm" },
-  "sinceLastCall": "0.76ms"
+> [!NOTE]\
+> The Node logger writes each JSON entry as one line. The capture wraps the line
+> at the width of the terminal
+
+Log platforms read the fields of the default entry with no parser config:
+`@timestamp`, `level`, `message`, `namespace`, `type` and `vars`, see
+[`JsonEntry`](docs/REFERENCE.md#jsonentry). A platform that reads other field
+names, eg. [AWS Lambda][ht-aws-lambda], needs its own shape. Pass `toJsonEntry`:
+
+[ht-aws-lambda]:
+  https://docs.aws.amazon.com/lambda/latest/dg/monitoring-cloudwatchlogs-logformat.html
+
+```ts capture=05.write-json_custom-shape
+import { buildLogger, type FancyLogEntry } from "@asd14/fancy-logger/node"
+
+const LAMBDA_LEVELS = {
+  error: "ERROR",
+  warn: "WARN",
+  info: "INFO",
+  success: "INFO",
+  debug: "DEBUG",
 }
+
+const jsonLogger = buildLogger({
+  namespace: "sync",
+  format: "json",
+  toJsonEntry: ({ type, namespace, message, variables }: FancyLogEntry) => ({
+    timestamp: new Date().toISOString(),
+    level: LAMBDA_LEVELS[type],
+    message,
+    logger: namespace,
+    vars: variables,
+  }),
+})
+
+jsonLogger.info("Start sync", { batch: 1, source: "crm" })
 ```
 
-The Node logger writes each JSON entry as one line. The example above spreads it
-over several lines. Redirect `stderr` to keep the entries, eg.
-`node app.js 2> app.log`, or merge them into `stdout` with `2>&1`.
-
-> [!NOTE]  
-> The `level` field holds the [type](#error-warn-info-success-debug) of the
-> entry, not the level of the logger.
-
-Specimen:
-[`text-and-json-output.ts`](examples/use-cases/text-and-json-output.ts)
-
-![Terminal output of text-and-json-output.ts](docs/media/use-cases/text-and-json-output.png)
+![Write JSON for a log pipeline, in a custom shape - @asd14/fancy-logger](docs/media/05.write-json_custom-shape/scene.png)
 
 ### Hide entries by type
 
-Set `level`. The logger writes the types in the row of its level, and `success`
-at every level:
+Set `level`. In Node, `LOG_LEVEL` sets the default, eg. `LOG_LEVEL=warn`. The
+logger writes the types in the row of its level, and `success` at every level:
 
-| Level            | Writes                              |
-| :--------------- | :---------------------------------- |
-| `error`          | `error`                             |
-| `warning`        | `error`, `warning`                  |
-| `info` (default) | `error`, `warning`, `info`          |
-| `debug`          | `error`, `warning`, `info`, `debug` |
+| Level            | Writes                           |
+| :--------------- | :------------------------------- |
+| `error`          | `error`                          |
+| `warn`           | `error`, `warn`                  |
+| `info` (default) | `error`, `warn`, `info`          |
+| `debug`          | `error`, `warn`, `info`, `debug` |
 
-```ts
+```ts capture=06.hide-entries-by-type
 import { buildLogger } from "@asd14/fancy-logger/node"
 
-const logger = buildLogger({ namespace: "sync", level: "warning" })
+const logger = buildLogger({ namespace: "sync", level: "warn" })
 
 logger.info("This entry is hidden")
 logger.warn("One user is stale", { userId: "usr_12" })
 logger.error("Sync failed", { reason: "timeout" })
 ```
 
-```text
-WRN sync: One user is stale userId=usr_12 0.25ms
-ERR sync: Sync failed reason=timeout 0.55ms
+![Hide entries by type - @asd14/fancy-logger](docs/media/06.hide-entries-by-type/scene.png)
+
+### Log an error with its stack
+
+Pass the error as a variable:
+
+```ts capture=07.log-an-error
+import { readFileSync } from "node:fs"
+
+import { buildLogger } from "@asd14/fancy-logger/node"
+
+const logger = buildLogger({ namespace: "sync" })
+
+const readConfig = () => {
+  try {
+    return readFileSync("config.json", "utf8")
+  } catch (error) {
+    throw new Error("Cannot read the config", { cause: error })
+  }
+}
+
+try {
+  readConfig()
+} catch (error) {
+  logger.warn("Retry in 5s", { error })
+  logger.error("Sync failed", { error })
+}
 ```
 
-Specimen: [`level-gating.ts`](examples/use-cases/level-gating.ts)
+![Log an error with its stack - @asd14/fancy-logger](docs/media/07.log-an-error/scene.png)
 
-![Terminal output of level-gating.ts](docs/media/use-cases/level-gating.png)
+In Node text:
+
+- An `error` entry writes a stack block under its line: the frames, then
+  `Caused by:` for each cause, in gray
+- The other methods show an error variable only as its first line, eg.
+  `Error: Cannot read the config`
+- The logger cuts each stack to `maxStringLength` characters, at a line break,
+  see [Keep large variables short](#keep-large-variables-short)
+
+In Node JSON, an error variable becomes an object: its `name`, `message`,
+`stack`, each other own key, eg. `code`, and its `cause`.
+
+The browser logger passes the error to the console as it is.
 
 ### Redact secrets
 
-Pass a `redactor`. It gets the variables of each entry and returns the variables
-to write:
+Pass a `redactor`. The logger calls it on each value of the variables, the
+parent before its children, with the path to the value, eg.
+`["db", "password"]`. Return the value to write:
 
-```ts
+```ts capture=08.redact-secrets
 import { buildLogger } from "@asd14/fancy-logger/node"
-
-const redactVariables = (input: Record<PropertyKey, unknown>) => ({
-  ...input,
-  token: "[REDACTED]",
-  password: "[REDACTED]",
-})
 
 const logger = buildLogger({
   namespace: "auth",
-  redactor: redactVariables,
+  redactor: (value, path) =>
+    path.at(-1) === "password" ? "[REDACTED]" : value,
 })
 
 logger.info("Login request", {
   email: "jane@acme.test",
-  token: "tenant-token-123",
-  password: "db-password",
+  password: "user-password",
+  db: { host: "db.acme.test", password: "db-password" },
 })
 ```
 
-```text
-INF auth: Login request email=jane@acme.test token=[REDACTED] password=[REDACTED] 0.26ms
+![Redact secrets - @asd14/fancy-logger](docs/media/08.redact-secrets/scene.png)
+
+- At the root, `path` is `[]` and `value` is the whole variables object. Return
+  an object there
+- Return `undefined` to leave the key out of the entry. The browser console
+  still shows the key, as `undefined`
+- The redactor gets each value as logged, before the logger converts it, eg. an
+  `Error` or a `Map`
+- The redactor sees the variables, the `defaultVariables`, the spinner context,
+  and the `message` and `note` of `tadaa`
+
+> [!WARNING]\
+> The redactor never sees an entry's message, a spinner message or a `tadaa`
+> title. You write those yourself, so keep secrets out of them
+
+> [!NOTE]\
+> In Node, a `Map` with only string keys becomes an object. Any other `Map`
+> becomes `[key, value]` pairs, so its `path` holds no key name, eg.
+> `["map", 0, 0]` is the first key. The same `Map` variable can switch between
+> the 2 shapes as its key types change
+>
+> In the browser, the logger keeps the values as they are. The redactor gets a
+> `Map`, a `Set`, an `Error`, a `Date` or a class instance as a whole, and never
+> the values inside it
+
+### Add the same variables to every entry
+
+Pass `defaultVariables`. Every entry of the logger contains them, and a call's
+variable of the same name wins:
+
+```ts
+import { buildLogger } from "@asd14/fancy-logger/node"
+
+const logger = buildLogger({
+  namespace: "billing",
+  defaultVariables: { region: "eu-west-1", version: "2.4.0" },
+})
+
+logger.info("Invoice sent", { invoiceId: "inv_7" })
+// => INF billing: Invoice sent region=eu-west-1 version=2.4.0 invoiceId=inv_7 0.2ms
+logger.warn("Card expires soon", { customerId: "cus_3" })
+// => WRN billing: Card expires soon region=eu-west-1 version=2.4.0 customerId=cus_3 0.95ms
 ```
 
-> [!WARNING]  
-> The `redactor` does not see the message, the spinner message or the
-> [`tadaa`](#tadaa) input. Keep secrets out of all three.
+The spinner entries and the JSON `tadaa` entry contain them too. The text
+`tadaa` banner shows only its title, message and note.
 
-Specimen:
-[`variable-redaction-hook.ts`](examples/use-cases/variable-redaction-hook.ts)
+### Keep large variables short
 
-![Terminal output of variable-redaction-hook.ts](docs/media/use-cases/variable-redaction-hook.png)
+The Node logger cuts the variables of each entry to 4 limits, so one entry stays
+short in a terminal and small in a log platform. Pass a limit to update it:
+
+```ts
+import { buildLogger } from "@asd14/fancy-logger/node"
+
+const logger = buildLogger({
+  namespace: "sync",
+  maxDepth: 2,
+  maxItems: 3,
+  maxStringLength: 20,
+})
+
+logger.info("Batch read", {
+  ids: [1, 2, 3, 4, 5],
+  note: "Users exported from the CRM at 09:00",
+  user: { team: { id: 7 } },
+})
+// => INF sync: Batch read ids=[1,2,3,"… 2 more items"] note=Users exported from … [16 more characters] user={"team":"[Object: 1 key]"} 0.16ms
+```
+
+| Option            | Default | Description                                                                    |
+| :---------------- | ------: | :----------------------------------------------------------------------------- |
+| `maxDepth`        |     `5` | How many levels of arrays and objects to keep in the variables of an entry     |
+| `maxItems`        |   `100` | The most items of an array, and keys of an object, to keep                     |
+| `maxStringLength` |   `250` | The most characters of a string to keep                                        |
+| `maxValues`       |  `1000` | The most keys and items to keep in the variables of an entry, over every level |
+
+`buildLogger` throws a `RangeError` on a limit that is not an integer of 1 or
+more.
+
+The browser logger has no limits. It passes the values as they are, so the
+devtools can expand them.
 
 ### Show the progress of a long task
 
-Start a [`spinner`](#spinner) task, tick it once per item, then stop it:
+Start a spinner task, tick it once per item, then stop it:
 
-```ts
+```ts capture=09.progress-long-task type=gif
 import { setTimeout as sleep } from "node:timers/promises"
 
 import { buildLogger } from "@asd14/fancy-logger/node"
@@ -283,7 +378,10 @@ for (const { user, outcome } of USERS) {
   task.tick(outcome)
 
   if (outcome === "warn") {
-    logger.warn("Synced with warning", { user, reason: "missing optional phone" })
+    logger.warn("Synced with warning", {
+      user,
+      reason: "missing optional phone",
+    })
   }
 
   if (outcome === "error") {
@@ -296,22 +394,15 @@ const stats = task.stop()
 logger.info("Sync stats", stats)
 ```
 
-On a terminal, the animation updates in place. The entry that `stop` writes
-replaces it:
+![Show the progress of a long task - @asd14/fancy-logger](docs/media/09.progress-long-task/scene.gif)
 
-```text
-WRN sync/users: Synced with warning user=user-2 reason=missing optional phone 842ms
-ERR sync/users: Sync failed user=user-3 reason=timeout 421ms
-ERR sync/users: Sync users…done file=users.csv [3/3: ✔1 ⚠1 ✘1] 1.26s
-INF sync/users: Sync stats processedCount=3 expectedTotalCount=3 successCount=1 warningCount=1 errorCount=1 elapsedMs=1263.76 1.47ms
-```
+> [!NOTE]\
+> The animation needs a terminal. In CI, or when `stderr` is not a terminal, the
+> task writes one entry at `start` and one at `stop`
 
-The stop entry takes the worst outcome as its type, here `error`.
-
-Specimen:
-[`node-spinner-with-stats.ts`](examples/use-cases/node-spinner-with-stats.ts)
-
-![Terminal output of node-spinner-with-stats.ts](docs/media/use-cases/node-spinner-with-stats.png)
+In JSON, each entry of the task has a plain message, eg. `"Sync users…done"`.
+Its `vars` contain the context and the counts, see
+[`logger.spinner.start`](docs/REFERENCE.md#loggerspinnerstart).
 
 ### Turn off color
 
@@ -328,187 +419,52 @@ The Node logger also writes no color when:
 - `NODE_ENV` contains `production`
 - `stderr` is not a terminal, eg. `node app.js 2> app.log`
 
-> [!NOTE]  
+> [!NOTE]\
 > The browser logger ignores these variables. It always colors text entries with
-> CSS.
+> CSS
 
-## References
+## More docs
 
-### `buildLogger`
+- **Reference**: every function, type and environment variable, in
+  [docs/REFERENCE.md](docs/REFERENCE.md)
+- **Decisions**: why the code is this way, in
+  [docs/DECISIONS.md](docs/DECISIONS.md)
+- **Release history**: what each version added, fixed and removed, in
+  [GitHub releases](https://github.com/asd-xiv/fancy-logger/releases)
+- **Migrations**: how to update your code for each major version, in
+  [docs/migrations/](docs/migrations/)
 
-Build a logger. Both import paths, `/node` and `/browser`, export it.
-
-```text
-buildLogger({
-  namespace,
-  [level],
-  [format],
-  [thresholds],
-  [redactor],
-})
-```
-
-- `namespace: string`
-  - The name before the message of each entry
-- `level: "error" | "warning" | "info" | "debug"` (default: `info`)
-  - The types the logger writes, see
-    [Hide entries by type](#hide-entries-by-type)
-  - Node reads the default from [`LOG_LEVEL`](#environment-variables)
-  - `tadaa` and `spinner` write at any level
-  - `LOG_LEVEL` and JavaScript callers can use any case, or a short form: `err`,
-    `warn` or `wrn`, `inf`, `dbg`. With an unknown value, `buildLogger` throws
-- `format: "text" | "json"` (default: `text`)
-  - Node reads the default from [`LOG_FORMAT`](#environment-variables)
-  - `LOG_FORMAT` and JavaScript callers can use any case. With an unknown value,
-    `buildLogger` throws
-  - The browser logger passes each JSON entry to the console as an object, not
-    as a string
-- `thresholds: { good: number; meh: number }` (default:
-  `{ good: 100, meh: 500 }`)
-  - Milliseconds that pick the color of the time since the previous entry, and
-    of the spinner elapsed time
-  - Below `good` is green, below `meh` is yellow, the rest is red
-- `redactor: (variables) => variables` (default: none)
-  - Rewrites the variables of each entry and each spinner context
-  - Gets and returns a `Record<PropertyKey, unknown>`
-  - Does not see the message, the spinner message or the `tadaa` input
-
-### Logger methods
-
-#### `error`, `warn`, `info`, `success`, `debug`
-
-Write one entry of a type.
+## Develop
 
 ```text
-logger.<method>(message, [variables])
+src/
+├── index.node.ts       # buildLogger for Node
+├── index.browser.ts    # buildLogger for the browser
+├── node/               # Node only: spinner, tadaa banner, text format, limits
+├── browser/utils/      # browser only: console arguments
+└── utils/              # both: levels, formats, durations, entries, log methods
+docs/
+├── REFERENCE.md        # every function, type and environment variable
+├── DECISIONS.md        # decisions
+├── migrations/         # one guide per major version
+├── .capture-terminal/  # scripts that capture the doc examples
+└── media/<use-case>/   # the code and the capture of each doc example
 ```
 
-- `message: string`
-- `variables: Record<string, unknown>` (default: `{}`)
-  - Node text entries write each one as `name=value`. Browser text entries pass
-    the object to the console, after the time
-  - JSON entries write them under `vars`
-- `warn` writes the `warning` type. The other methods write the type of their
-  name
-- `success` writes at every [level](#hide-entries-by-type), the others only at
-  the levels that allow their type
+| Script                   | Does                                                       |
+| :----------------------- | :--------------------------------------------------------- |
+| `npm run build`          | Build `dist/` with swc and tsc                             |
+| `npm run lint`           | Lint with ESLint                                           |
+| `npm run typecheck`      | Check the types of the code, the tests and the other files |
+| `npm run unit-test`      | Run the unit tests                                         |
+| `npm run coverage`       | Run the unit tests, fail below 100% coverage               |
+| `npm run format`         | Fix what ESLint can fix                                    |
+| `npm run build:captures` | Capture the doc examples                                   |
 
-Node text entries end with the time since the previous entry of these five
-methods, eg. `0.24ms`, `842ms`, `1.26s` or `1m 5s`. Browser text entries show it
-before the variables. JSON entries carry it as `sinceLastCall`.
-
-- The first entry counts from `buildLogger`
-- A hidden entry does not restart the count
-- `tadaa` and `spinner` do not restart the count
-
-#### `tadaa`
-
-Write a banner, eg. when a long job finishes.
-
-```text
-logger.tadaa({ title, [message], [note] })
-```
-
-- `title: string`
-- `message: string` (default: `""`)
-- `note: string` (default: `""`)
-  - Node text shows it in gray when color is on
-
-```ts
-import { buildLogger } from "@asd14/fancy-logger/node"
-
-const logger = buildLogger({ namespace: "import/users" })
-
-logger.tadaa({
-  title: "User import finished",
-  message: "Successfully imported 3 users",
-  note: "Processed 5/5, row warnings: 1, errors: 1",
-})
-```
-
-- In Node text, two borders surround the lines. Each border is as wide as the
-  content plus 25 columns, at most the width of the terminal, or at most 80
-  columns when `stderr` is not a terminal
-- In browser text, one `TADAA! <namespace>: <title>` line and an object with
-  `message` and `note`
-- In JSON, a `success` entry with the message `TADAA! <title>`, `message` and
-  `note` under `vars`, and no `sinceLastCall`
-
-#### `spinner`
-
-Node only. Track a task that processes many items.
-
-```text
-logger.spinner.start(message, { [context], [total], [stopLabel] }) → task
-  task.setCurrent([context])
-  task.tick([outcome])
-  task.stop({ [label], [context] }) → stats
-```
-
-- `start`
-  - One task runs at a time per process, across all loggers. A `start` while
-    another task runs emits a `FANCY_LOGGER_SPINNER_OVERLAP` process warning,
-    once per process. The new task writes plain entries
-  - `context: Record<string, unknown>` (default: `{}`)
-    - The spinner shows these variables on each update and on the stop entry
-  - `total: number`
-    - The expected item count. The progress shows `[2/3]` with it, `[2]` without
-      it
-  - `stopLabel: string` (default: `done`)
-    - The text after the message on the stop entry, eg. `Sync users…done`
-- `setCurrent`
-  - `context: Record<string, unknown>` (default: `{}`)
-    - Variables of the current item. Each call replaces the previous ones. The
-      stop entry does not show them
-- `tick`
-  - `outcome: "success" | "warn" | "error"` (default: `success`)
-  - Counts one item. After the first `warn` or `error`, the progress shows each
-    non-zero count, eg. `[3/3: ✔1 ⚠1 ✘1]`
-- `stop`
-  - `label: string` (default: `stopLabel`)
-  - `context: Record<string, unknown>` (default: `{}`)
-    - Variables added to the `start` context on the stop entry
-  - Writes one entry. Its type is `error` if any tick was `error`, else
-    `warning` if any tick was `warn`, else `success`
-  - The entry carries the time since `start`, not the time since the previous
-    entry. In JSON, `sinceLastCall` holds it
-  - Returns the stats:
-
-    - `processedCount`: the tick count
-    - `expectedTotalCount`: `total`, or `undefined`
-    - `successCount`, `warningCount`, `errorCount`: the tick count per outcome
-    - `elapsedMs`: the time since `start`, rounded to 2 decimals
-
-  - After `stop`, the task ignores `setCurrent` and `tick`, and `stop` returns
-    the same stats
-
-The spinner animates on `stderr` when `format` is `text`, `stderr` is a
-terminal, `TERM` is not `dumb` and `CI` is not set. Otherwise the task writes
-plain entries: `start` writes one `info` entry, `setCurrent` and `tick` only
-count, and `stop` writes the stop entry. `NO_COLOR` turns off the color of the
-animation, not the animation.
-
-### Environment variables
-
-The browser logger reads none of them.
-
-- `LOG_LEVEL`
-  - The default of [`level`](#buildlogger)
-  - `/node` reads it once, when you import it
-- `LOG_FORMAT`
-  - The default of [`format`](#buildlogger)
-  - `/node` reads it once, when you import it
-- `NO_COLOR`, `CI`, `NODE_ENV`
-  - Turn off color, see [Turn off color](#turn-off-color)
-  - The Node logger reads them on each `buildLogger` call
-- `TERM`, `CI`
-  - `TERM=dumb` or any `CI` turns off the spinner animation, see
-    [`spinner`](#spinner)
-  - The Node logger reads them on each `buildLogger` call
-
-## Changelog
-
-See [releases](https://github.com/asd-xiv/fancy-logger/releases).
+`npm run build:captures` writes `scene.png` or `scene.gif` in the folder of each
+use case that `docs/.capture-terminal/refresh` lists. It needs Sway and
+Alacritty, see `capture-terminal --help`. `docs/media/03.quick-start_browser/`
+is a browser app. Run its `scene.sh` and save `scene.png` by hand.
 
 ## License
 
