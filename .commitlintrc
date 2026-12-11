@@ -1,0 +1,3 @@
+{
+  "extends": ["@asd14/release-config/commitlint"]
+}
