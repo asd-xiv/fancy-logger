@@ -10,4 +10,4 @@
 _SCENE_DIR=$(dirname "$(realpath "$0")")
 . "$_SCENE_DIR/../../.capture-terminal/lib.sh"
 
-vblocks serve --prefix "$_SCENE_DIR"
+npx --yes @asd14/vblocks@^8 serve --prefix "$_SCENE_DIR"
