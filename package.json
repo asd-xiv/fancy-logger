@@ -1,6 +1,6 @@
 {
   "name": "@asd14/fancy-logger",
-  "version": "3.1.0",
+  "version": "3.2.0",
   "description": "A logger for Node and the browser: colored text people can read, or JSON log pipelines can parse",
   "license": "MIT",
   "sideEffects": false,
