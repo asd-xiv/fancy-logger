@@ -453,7 +453,7 @@ docs/
 
 | Script                   | Does                                                       |
 | :----------------------- | :--------------------------------------------------------- |
-| `npm run build`          | Build `dist/` with swc and tsc                             |
+| `npm run build`          | Build `dist/` with tsc                                     |
 | `npm run lint`           | Lint with ESLint                                           |
 | `npm run typecheck`      | Check the types of the code, the tests and the other files |
 | `npm run unit-test`      | Run the unit tests                                         |

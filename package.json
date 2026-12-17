@@ -19,12 +19,7 @@
     "/dist"
   ],
   "nx": {
-    "projectType": "library",
-    "tags": [
-      "type:library",
-      "target:any",
-      "runtime:any"
-    ]
+    "projectType": "library"
   },
   "type": "module",
   "exports": {
@@ -48,11 +43,8 @@
     "clean:dist": "mkdir -p dist && find dist -type f '(' -name '*.js' -o -name '*.js.map' ')' -delete",
     "clean:types": "npm run clean:ts-cache && mkdir -p dist && find dist -type f '(' -name '*.d.ts' -o -name '*.d.ts.map' ')' -delete",
     "----BUNDLE": "",
-    "prebuild:code": "npm run clean:dist",
-    "build:code": "swc src -d dist --strip-leading-paths",
-    "prebuild:types": "npm run clean:types",
-    "build:types": "tsc --declaration --emitDeclarationOnly --project ./.tsconfig/code.json",
-    "build": "npm run build:code && npm run build:types",
+    "prebuild": "npm run clean:dist && npm run clean:types",
+    "build": "tsc --project ./.tsconfig/code.json",
     "----CODE-QA": "",
     "lint": "eslint --quiet .",
     "typecheck:code": "tsc --noEmit --project ./.tsconfig/code.json",
@@ -67,18 +59,16 @@
     "build:captures": "docs/.capture-terminal/refresh"
   },
   "dependencies": {
-    "@asd14/m": "^14.3.0",
+    "@asd14/m": "^14.5.0",
     "yocto-spinner": "^1.2.2"
   },
   "devDependencies": {
-    "@asd14/eslint-config": "^18.0.0",
+    "@asd14/eslint-config": "^19.0.0",
     "@asd14/eslint-plugin": "^4.0.0",
     "@asd14/prettier-config": "^1.7.0",
     "@asd14/release-config": "^1.0.0",
-    "@asd14/ts-config": "^3.2.0",
+    "@asd14/ts-config": "^4.1.0",
     "@commitlint/cli": "^21.3.0",
-    "@swc/cli": "^0.8.2",
-    "@swc/core": "^1.16.30",
     "@types/node": "^26.6.12",
     "c8": "^12.0.0",
     "eslint": "^9.39.5",
