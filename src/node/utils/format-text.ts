@@ -1,11 +1,11 @@
 import { filter, isEmpty, isPlainObject, join, not, pipe } from "@asd14/m"
 
 import { style } from "./terminal.js"
-import { formatDurationText, gradeDuration } from "../../utils/duration.js"
-import type { DurationGrade, DurationThresholds } from "../../utils/duration.js"
-import type { FancyLogEntry } from "../../utils/entry.js"
-import { TYPES_TO_LABEL } from "../../utils/level.js"
-import type { FancyType } from "../../utils/level.js"
+import { formatDurationText, gradeDuration } from "#self/utils/duration.ts"
+import type { DurationGrade, DurationThresholds } from "#self/utils/duration.ts"
+import type { FancyLogEntry } from "#self/utils/entry.ts"
+import { TYPES_TO_LABEL } from "#self/utils/level.ts"
+import type { FancyType } from "#self/utils/level.ts"
 
 /** The color of each entry type label. */
 const TYPES_TO_COLOR_FN: Record<FancyType, (text: string) => string> = {

@@ -3,8 +3,8 @@ import { afterEach, beforeEach, describe, test } from "node:test"
 
 import { buildSpinner } from "./spinner.js"
 import { formatTextEntry } from "./utils/format-text.js"
-import { DEFAULT_THRESHOLDS } from "../utils/duration.js"
-import type { WriteEntryFn } from "../utils/entry.js"
+import { DEFAULT_THRESHOLDS } from "#self/utils/duration.ts"
+import type { WriteEntryFn } from "#self/utils/entry.ts"
 
 let STDERR_OUTPUT: string[] = []
 

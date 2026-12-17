@@ -3,11 +3,11 @@ import yoctoSpinner from "yocto-spinner"
 
 import { formatVariables } from "./utils/format-text.js"
 import { style } from "./utils/terminal.js"
-import { roundDuration } from "../utils/duration.js"
-import type { WriteEntryFn } from "../utils/entry.js"
-import type { FancyFormat } from "../utils/format.js"
-import type { FancyType } from "../utils/level.js"
-import type { LogVariables } from "../utils/variables.js"
+import { roundDuration } from "#self/utils/duration.ts"
+import type { WriteEntryFn } from "#self/utils/entry.ts"
+import type { FancyFormat } from "#self/utils/format.ts"
+import type { FancyType } from "#self/utils/level.ts"
+import type { LogVariables } from "#self/utils/variables.ts"
 
 /** Options for {@link buildSpinner}. */
 type SpinnerFactoryOptions = {

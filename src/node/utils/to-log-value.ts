@@ -8,8 +8,8 @@ import {
 } from "@asd14/m"
 import type { WalkPath } from "@asd14/m"
 
-import { formatCycle } from "../../utils/variables.js"
-import type { LogVariables, Redactor } from "../../utils/variables.js"
+import { formatCycle } from "#self/utils/variables.ts"
+import type { LogVariables, Redactor } from "#self/utils/variables.ts"
 
 type LogValueLimits = {
   /**

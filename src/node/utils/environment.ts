@@ -1,5 +1,5 @@
-import { DEFAULT_FORMAT } from "../../utils/format.js"
-import { DEFAULT_LEVEL } from "../../utils/level.js"
+import { DEFAULT_FORMAT } from "#self/utils/format.ts"
+import { DEFAULT_LEVEL } from "#self/utils/level.ts"
 
 // Read the environment when `buildLogger` runs, not when the module loads, so
 // a value set after the import counts, eg. by a `.env` loader

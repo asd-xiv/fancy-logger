@@ -37,6 +37,12 @@
     },
     "./package.json": "./package.json"
   },
+  "imports": {
+    "#self/*.ts": {
+      "@asd14/fancy-logger/source": "./src/*.ts",
+      "default": "./dist/*.js"
+    }
+  },
   "scripts": {
     "----UTILS": "",
     "prepare": "git config --local core.hooksPath .githook",
@@ -50,7 +56,7 @@
     "typecheck:tests": "tsc --project ./.tsconfig/tests.json",
     "typecheck:other": "tsc --project ./.tsconfig/other.json",
     "typecheck": "npm run typecheck:code && npm run typecheck:tests && npm run typecheck:other",
-    "unit-test:code": "TSX_TSCONFIG_PATH=.tsconfig/tests.json node --import tsx --test 'src/**/*.test.ts'",
+    "unit-test:code": "TSX_TSCONFIG_PATH=.tsconfig/tests.json node --conditions=@asd14/fancy-logger/source --import tsx --test 'src/**/*.test.ts'",
     "unit-test": "npm run unit-test:code",
     "coverage": "c8 --100 --exclude='src/**/*.test.ts' npm run unit-test:code",
     "----DOCS": "",

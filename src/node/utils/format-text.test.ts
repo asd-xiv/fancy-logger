@@ -2,8 +2,8 @@ import { equal } from "node:assert/strict"
 import { describe, test } from "node:test"
 
 import { formatTextEntry, formatVariables } from "./format-text.js"
-import { DEFAULT_THRESHOLDS } from "../../utils/duration.js"
-import type { FancyLogEntry } from "../../utils/entry.js"
+import { DEFAULT_THRESHOLDS } from "#self/utils/duration.ts"
+import type { FancyLogEntry } from "#self/utils/entry.ts"
 
 // An error as `toLogValue` returns it
 const userIdError = {

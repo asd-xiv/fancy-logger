@@ -13,20 +13,24 @@ import {
 } from "./node/utils/terminal.js"
 import { toLogValue } from "./node/utils/to-log-value.js"
 import type { LogValueLimits } from "./node/utils/to-log-value.js"
-import { DEFAULT_THRESHOLDS } from "./utils/duration.js"
-import type { DurationThresholds } from "./utils/duration.js"
+import { DEFAULT_THRESHOLDS } from "#self/utils/duration.ts"
+import type { DurationThresholds } from "#self/utils/duration.ts"
 import {
   toJsonEntry as toDefaultJsonEntry,
   toTadaaEntry,
-} from "./utils/entry.js"
-import type { FancyLogEntry, TadaaInput, WriteEntryFn } from "./utils/entry.js"
-import { parseFormat } from "./utils/format.js"
-import type { FancyFormat } from "./utils/format.js"
-import { parseLevel } from "./utils/level.js"
-import type { FancyLevel } from "./utils/level.js"
-import { buildLogMethods } from "./utils/log-methods.js"
-import type { LogMethods } from "./utils/log-methods.js"
-import type { LogVariables, Redactor } from "./utils/variables.js"
+} from "#self/utils/entry.ts"
+import type {
+  FancyLogEntry,
+  TadaaInput,
+  WriteEntryFn,
+} from "#self/utils/entry.ts"
+import { parseFormat } from "#self/utils/format.ts"
+import type { FancyFormat } from "#self/utils/format.ts"
+import { parseLevel } from "#self/utils/level.ts"
+import type { FancyLevel } from "#self/utils/level.ts"
+import { buildLogMethods } from "#self/utils/log-methods.ts"
+import type { LogMethods } from "#self/utils/log-methods.ts"
+import type { LogVariables, Redactor } from "#self/utils/variables.ts"
 
 /** The logger that `buildLogger` returns in Node. */
 type LoggerInstance = LogMethods & {

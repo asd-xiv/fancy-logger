@@ -1,7 +1,7 @@
 import { filter, isEmpty, join, map, max, not, pipe, split } from "@asd14/m"
 
 import { style } from "./utils/terminal.js"
-import type { TadaaInput } from "../utils/entry.js"
+import type { TadaaInput } from "#self/utils/entry.ts"
 
 /**
  * The icons of the banner, and their fallbacks for a terminal that cannot
