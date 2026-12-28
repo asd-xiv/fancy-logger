@@ -577,8 +577,8 @@ const hidePassword: Redactor = (value, path) =>
   path.at(-1) === "password" ? "[REDACTED]" : value
 ```
 
-`WalkPath` is `readonly (string | number)[]`, from `@asd14/m`. Both import paths
-export `Redactor` as a type:
+`WalkPath` is `readonly (string | number)[]`, from `@asd14/m/any-value`. Both
+import paths export `Redactor` as a type:
 
 ```ts
 import type { Redactor } from "@asd14/fancy-logger/node"

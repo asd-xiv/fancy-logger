@@ -1,4 +1,4 @@
-import { formatDuration, round } from "@asd14/m"
+import { formatDuration, round } from "@asd14/m/number"
 
 /** Thresholds in milliseconds that grade a duration. */
 type DurationThresholds = {

@@ -1,4 +1,4 @@
-import type { WalkPath } from "@asd14/m"
+import type { WalkPath } from "@asd14/m/any-value"
 
 /** The variables of a log call: names to any values. */
 type LogVariables = Record<string, unknown>

@@ -1,12 +1,7 @@
-import {
-  isArray,
-  isPlainObject,
-  pick,
-  toJsonNode,
-  walked,
-  walkIndexed,
-} from "@asd14/m"
-import type { WalkPath } from "@asd14/m"
+import { toJsonNode, walked, walkIndexed } from "@asd14/m/any-value"
+import type { WalkPath } from "@asd14/m/any-value"
+import { pick } from "@asd14/m/object"
+import { isArray, isPlainObject } from "@asd14/m/type-guard"
 
 import { formatCycle } from "#self/utils/variables.ts"
 import type { LogVariables, Redactor } from "#self/utils/variables.ts"

@@ -1,4 +1,6 @@
-import { filter, isEmpty, join, map, max, not, pipe, split } from "@asd14/m"
+import { filter, join, map, max } from "@asd14/m/array"
+import { not, pipe } from "@asd14/m/function"
+import { isEmpty, split } from "@asd14/m/string"
 
 import { style } from "./utils/terminal.js"
 import type { TadaaInput } from "#self/utils/entry.ts"

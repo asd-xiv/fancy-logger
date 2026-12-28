@@ -1,4 +1,4 @@
-import { walkIndexed } from "@asd14/m"
+import { walkIndexed } from "@asd14/m/any-value"
 
 import {
   TYPES_TO_CONSOLE_METHOD,

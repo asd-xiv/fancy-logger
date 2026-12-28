@@ -1,4 +1,6 @@
-import { filter, isEmpty, join, map, not, pipe } from "@asd14/m"
+import { filter, join, map } from "@asd14/m/array"
+import { not, pipe } from "@asd14/m/function"
+import { isEmpty } from "@asd14/m/string"
 import yoctoSpinner from "yocto-spinner"
 
 import { formatVariables } from "./utils/format-text.js"

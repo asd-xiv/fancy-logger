@@ -1,4 +1,4 @@
-import { isEmpty } from "@asd14/m"
+import { isEmpty } from "@asd14/m/object"
 
 import { formatDurationText, gradeDuration } from "#self/utils/duration.ts"
 import type { DurationGrade, DurationThresholds } from "#self/utils/duration.ts"

@@ -1,4 +1,7 @@
-import { filter, isEmpty, isPlainObject, join, not, pipe } from "@asd14/m"
+import { filter, join } from "@asd14/m/array"
+import { not, pipe } from "@asd14/m/function"
+import { isEmpty } from "@asd14/m/string"
+import { isPlainObject } from "@asd14/m/type-guard"
 
 import { style } from "./terminal.js"
 import { formatDurationText, gradeDuration } from "#self/utils/duration.ts"
